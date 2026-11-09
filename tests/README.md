@@ -53,7 +53,8 @@ pytest tests/ -m serverless
 
 `tests/pyproject.toml` sets `addopts = "-m 'not live and not integration'"`, so a
 plain `pytest tests/` deselects `test_search.py` and `test_serverless_lifecycle.py`.
-Passing `-m integration` or `-m serverless` selects them, and they fail at setup
+Passing `-m integration` selects both files; `-m serverless` selects only
+`test_serverless_lifecycle.py`. The selected tests fail at setup
 with `fixture 'sync_client' not found` (or `serverless_client`, `managed_endpoint`,
 ...): the client fixtures they request are not defined in `conftest.py` yet (see
 `conftest.py` below). CI (`.github/workflows/vast-sdk-testing.yml`) never runs
