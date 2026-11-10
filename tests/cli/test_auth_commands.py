@@ -2,6 +2,7 @@
 
 import argparse
 import io
+import os
 import stat
 import sys
 from unittest.mock import patch
@@ -16,7 +17,7 @@ class TestShowAuditLogs:
             {"ip_address": "1.2.3.4", "api_key_id": 1, "created_at": "2024-01-01", "api_route": "/test", "args": "{}"}
         ])
         args = parse_argv(["show", "audit-logs", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/audit_logs/" in call_args[0][0]
@@ -95,6 +96,33 @@ OTHER_API_KEY = "fedcba9876543210" * 4
 class TerminalStdin(io.StringIO):
     def isatty(self):
         return True
+
+
+class TestLegacyKeyMigration:
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+    def test_copy_is_owner_only_even_under_a_permissive_umask(self, tmp_path):
+        from vastai.cli.util import _migrate_legacy_api_key
+        src = tmp_path / ".vast_api_key"
+        src.write_text(API_KEY)
+        src.chmod(0o644)
+        dst = tmp_path / "vast_api_key"
+        old_umask = os.umask(0o022)
+        try:
+            _migrate_legacy_api_key(str(src), str(dst))
+        finally:
+            os.umask(old_umask)
+        assert dst.read_bytes() == API_KEY.encode()
+        assert stat.S_IMODE(dst.stat().st_mode) == 0o600
+
+    def test_refuses_to_overwrite_an_existing_destination(self, tmp_path):
+        from vastai.cli.util import _migrate_legacy_api_key
+        src = tmp_path / ".vast_api_key"
+        src.write_text(API_KEY)
+        dst = tmp_path / "vast_api_key"
+        dst.write_text(OTHER_API_KEY)
+        with pytest.raises(FileExistsError):
+            _migrate_legacy_api_key(str(src), str(dst))
+        assert dst.read_text() == OTHER_API_KEY
 
 
 class TestSetApiKey:

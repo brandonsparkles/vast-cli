@@ -178,9 +178,31 @@ APIKEY_FILE = os.path.join(DIRS['config'], "vast_api_key")
 APIKEY_FILE_HOME = os.path.expanduser("~/.vast_api_key")  # Legacy
 TFAKEY_FILE = os.path.join(DIRS['config'], "vast_tfa_key")
 
+
+
+def _migrate_legacy_api_key(src, dst):
+    """Copy the legacy ~/.vast_api_key to ``dst`` readable by the owner only.
+
+    shutil.copyfile copies content but not the mode, so the new file got the umask
+    default (0644) and left the key group/world-readable on a multi-user host.
+    O_EXCL with mode 0600 creates it private from the first byte and never follows
+    a pre-planted symlink at ``dst``.
+    """
+    fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with open(src, "rb") as reader, os.fdopen(fd, "wb") as writer:
+            shutil.copyfileobj(reader, writer)
+    except BaseException:
+        try:
+            os.unlink(dst)
+        except OSError:
+            pass
+        raise
+
+
 if not os.path.exists(APIKEY_FILE) and os.path.exists(APIKEY_FILE_HOME):
     #print(f'copying key from {APIKEY_FILE_HOME} -> {APIKEY_FILE}')
-    shutil.copyfile(APIKEY_FILE_HOME, APIKEY_FILE)
+    _migrate_legacy_api_key(APIKEY_FILE_HOME, APIKEY_FILE)
 
 
 def format_key_suffix(k):
@@ -427,7 +449,7 @@ def generate_ssh_key(auto_yes=False):
             '-C', f'{os.getenv("USER") or os.getenv("USERNAME", "user")}-vast.ai'  # User
         ]
 
-        result = subprocess.run(
+        subprocess.run(
             cmd,
             capture_output=True,
             text=True,
