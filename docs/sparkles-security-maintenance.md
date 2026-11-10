@@ -2,9 +2,15 @@
 
 **Keywords:** Vast CLI, vastai, managed fork, security update, Pillow 13, cryptography 50, invoice PDF, qualification, immutable provenance
 
-This maintained fork starts at upstream `v1.10.0`, commit
-`a357b331fdebc4c137dd11be853e1290bdc27c9a`. It retains the upstream MIT
-license and package version `1.10.0`. It is patched Sparkles source, not the
+This maintained fork starts at upstream `v1.11.0`, commit
+`4727235e75470ab26b231c1bdb1415f6ca815d1d` (branch `sparkles-security-v1.11`;
+the previous base `v1.10.0`, `a357b331fdebc4c137dd11be853e1290bdc27c9a`, stays
+on `sparkles-security-v1.10` for rollback). It retains the upstream MIT
+license and package version `1.11.0`. Upstream derives its version from the Git
+tag through poetry-dynamic-versioning; the fork replaces that with a static
+`version` in `pyproject.toml`, so every rebase must set it, and the
+`vastai>=X.Y.0,<X.(Y+1)` bound in `tests/pyproject.toml`, to the new base tag.
+It is patched Sparkles source, not the
 official PyPI wheel. Installers must pin a full fork Git commit, retain PEP 610
 `direct_url.json`, and record the wheel hash and complete resolved dependency
 graph. A package version alone does not identify this build.
@@ -64,6 +70,37 @@ bash scripts/qualify-security-patch.sh /var/lib/sparkles-update/vast-qualificati
 
 This recipe records qualified artifacts and tools. It does not promise
 bit-for-bit reproducible wheels.
+
+## Rebase onto a new upstream release
+
+Keep the old branch untouched so the move is reversible; never rebase it in
+place, stash, or delete it.
+
+1. Start from a clean worktree (`git status --porcelain` empty). Fetch the new
+   tag and verify it is the upstream release commit.
+2. Create `sparkles-security-vX.Y` from the tag and cherry-pick the fork range:
+   `git switch -c sparkles-security-vX.Y vX.Y.0` then
+   `git cherry-pick vOLD.0..sparkles-security-vOLD`. Resolve conflicts by
+   reading both sides; drop a fork commit only when upstream now contains the
+   same change, and record why in the commit range notes.
+3. Prove the replay changed nothing but the base: the output of
+   `git diff sparkles-security-vOLD HEAD` must equal `git diff vOLD.0 vX.Y.0`.
+4. Review every upstream commit in `vOLD.0..vX.Y.0` for credential handling,
+   file permissions, network calls and dependency changes.
+5. Set the static `version` in `pyproject.toml` and the `vastai` bound in
+   `tests/pyproject.toml` to the new tag, then run `poetry lock` and
+   `poetry check --lock` with Poetry 2.5.1 in the root and `tests` directories.
+   Without `--regenerate`, a lock refresh keeps every locked dependency version.
+6. The clone's `remote.origin.fetch` pins each base tag so `/git-review` floors
+   at it: `git config --add remote.origin.fetch '+refs/tags/vX.Y.0:refs/tags/vX.Y.0'`.
+7. Commit the version, lock and doc changes, then qualify the new HEAD (above)
+   on Linux. Consumers keep their current full-SHA pin until a qualified SHA
+   from the new branch is pushed to the fork and selected.
+
+Base history: `v1.10.0` (`sparkles-security-v1.10`), `v1.11.0`
+(`sparkles-security-v1.11`; upstream added installer and `vastai set api-key`
+key saving, which writes the key owner-only through a temp file renamed into
+place, no conflicts with the fork).
 
 ## Retire the fork patch
 

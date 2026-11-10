@@ -2089,7 +2089,7 @@ zstd = ["backports-zstd (>=1.0.0) ; python_version < \"3.14\""]
 
 [[package]]
 name = "vastai"
-version = "1.10.0"
+version = "1.11.0"
 description = "CLI and SDK for Vast.ai GPU Cloud Service"
 optional = false
 python-versions = ">=3.11, <4.0"
@@ -2279,4 +2279,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<3.13"
-content-hash = "c2518e13ce53de9bbdeb9987c6acd69851cfdc560b8496ff30c1820db71dc66d"
+content-hash = "8f78f4473f6795006b40f22ab3d1c38f2ca054585d7b85c69eaadb5e3e7ef7cb"

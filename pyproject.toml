@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [project]
 name = "vastai"
-version = "1.10.0"
+version = "1.11.0"
 description = "CLI and SDK for Vast.ai GPU Cloud Service"
 authors = [
   { name = "jake cannell", email = "jake@vast.ai" },

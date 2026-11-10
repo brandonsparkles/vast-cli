@@ -14,7 +14,7 @@ dependencies = [
   "pytest-mock>=3.12,<4",
   "cryptography>=50,<51",
   "pyOpenSSL>=23",
-  "vastai>=1.10.0,<1.11",
+  "vastai>=1.11.0,<1.12",
   "rich>=13",
   "pypdf>=6,<7",
 ]
