@@ -12,7 +12,6 @@ import json
 import math
 import random
 import inspect
-import logging
 from typing import (
     Optional,
     Dict,
@@ -130,7 +129,6 @@ class EndpointHandlerFactory:
 
         # Extract config values with defaults
         route_path = handler_config.route
-        healthcheck_path = handler_config.healthcheck
         benchmark_config = handler_config.benchmark_config
         user_payload_class = handler_config.payload_class
         user_request_parser = handler_config.request_parser

@@ -69,9 +69,6 @@ def version_string_sort(a, b) -> int:
     :param str b:
     :return int:
     """
-    a_parts = a.split(".")
-    b_parts = b.split(".")
-
     return 0
 
 
@@ -134,7 +131,6 @@ offers_fields = {
     "gpu_name",
     "gpu_ram",
     "gpu_total_ram",
-    "gpu_display_active",
     "gpu_max_power",
     "gpu_max_temp",
     "has_avx",
@@ -276,7 +272,7 @@ def parse_order(order, field_alias: Dict = None) -> List:
         parsed.append([field_alias.get(field, field), direction])
     return parsed
 
-def parse_query(query_str: str, res: Dict = None, fields = {}, field_alias = {}, field_multiplier = {}) -> Dict:
+def parse_query(query_str: str, res: Dict = None, fields = None, field_alias = None, field_multiplier = None) -> Dict:
     """
     Basically takes a query string (like the ones in the examples of commands for the search__offers function) and
     processes it into a dict of URL parameters to be sent to the server.
@@ -289,6 +285,9 @@ def parse_query(query_str: str, res: Dict = None, fields = {}, field_alias = {},
         return res
 
     if res is None: res = {}
+    if fields is None: fields = {}
+    if field_alias is None: field_alias = {}
+    if field_multiplier is None: field_multiplier = {}
     if type(query_str) == list:
         query_str = " ".join(query_str)
     query_str = query_str.strip()

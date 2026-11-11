@@ -204,11 +204,11 @@ class Deployment_(ABC):
     ): ...
 
     # Stubs for methods that are expected to be present in serve mode, but shouldn't do anything.
-    def configure_autoscaling(self, **kwargs: Unpack[Autoscaling]):
+    def configure_autoscaling(self, **kwargs: Unpack[Autoscaling]):  # noqa: B027  intentional serve-mode no-op, not abstract
         pass
 
     def image(self, from_image: str, storage: int) -> Image:
         return Image("")
 
-    def ensure_ready(self):  # NO-OP in serve mode
+    def ensure_ready(self):  # noqa: B027  NO-OP in serve mode, intentionally not abstract
         pass

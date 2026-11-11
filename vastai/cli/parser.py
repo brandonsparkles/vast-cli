@@ -386,8 +386,8 @@ class apwrap(object):
             # TODO: Sometimes the parser.command has a help parameter. Ideally
             # I'd extract this during the sdk phase but for the life of me
             # I can't find it.
-            setattr(func, "mysignature", sp)
-            setattr(func, "mysignature_help", help_)
+            func.mysignature = sp
+            func.mysignature_help = help_
 
             self.subparser_objs.append(sp)
 
@@ -463,4 +463,4 @@ class apwrap(object):
             myCompleter = complete_sshkeys
 
         if myCompleter:
-            setattr(tsp, 'completer', myCompleter)
+            tsp.completer = myCompleter

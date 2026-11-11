@@ -92,7 +92,7 @@ class Deployment(Deployment_, AsyncContextManager):
         Returns: {"ok": serialized_result} on success, {"err": serialized_exception} on failure.
         """
 
-        async def wrapper(*, args: list = [], kwargs: dict = {}) -> dict:
+        async def wrapper(*, args: list = [], kwargs: dict = {}) -> dict:  # noqa: B006  read-only, never mutated
             deserialized_args = [
                 deserialize(a, root_module, func_globals) for a in args
             ]
@@ -153,8 +153,8 @@ class Deployment(Deployment_, AsyncContextManager):
                                     k: serialize(v, self.root_module)
                                     for k, v in item.items()
                                 }
-                                for item in dataset
                             }
+                            for item in dataset
                         ]
                     benchmark_generator = None
                     if entry.benchmark_generator is not None:

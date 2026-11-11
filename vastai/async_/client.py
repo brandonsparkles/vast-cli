@@ -110,7 +110,8 @@ class AsyncClient(_BaseClient):
         self,
         query: Query,
         type_: Optional[str] = None,
-        order: Optional[list] = [["score", "desc"]],
+        # The order default is never mutated (only json-serialised); None means "send no order", so it cannot be the default.
+        order: Optional[list] = [["score", "desc"]],  # noqa: B006
         limit: Optional[int] = None,
         allocated_storage: Optional[float] = None,
         target_reliability: Optional[float] = None,

@@ -569,8 +569,6 @@ def update__template(args):
         search_params=args.search_params, no_default=args.no_default,
         always_default=True,
     )
-    extra_filters = fields["extra_filters"]
-
     if args.explain:
         print("request json: ")
         print({"hash_id": args.HASH_ID, "name": args.name, "image": args.image})

@@ -102,7 +102,7 @@ class Offer:
         for name, field in known.items():
             if name in d:
                 kwargs[name] = d[name]
-            elif hasattr(field.default, '__call__') or field.default is not dataclasses.MISSING:
+            elif callable(field.default) or field.default is not dataclasses.MISSING:
                 pass  # has a default, let dataclass handle it
             elif field.default_factory is not dataclasses.MISSING:
                 pass  # has a default_factory

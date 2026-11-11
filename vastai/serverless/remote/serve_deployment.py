@@ -61,7 +61,6 @@ def download_tarball(download_url: str) -> str:
 
 
 def extract_tarball(tarball_path: str):
-    cwd = os.getcwd()
     with tarfile.open(tarball_path, "r:gz") as tf:
         for member in tf.getmembers():
             tf.extract(
