@@ -13,7 +13,7 @@ class TestShowVolumes:
             ]
         })
         args = parse_argv(["show", "volumes", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/volumes" in call_args[0][0]
@@ -25,7 +25,7 @@ class TestShowConnections:
             {"id": 1, "name": "my-s3", "cloud_type": "s3"}
         ])
         args = parse_argv(["show", "connections", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/users/cloud_integrations/" in call_args[0][0]

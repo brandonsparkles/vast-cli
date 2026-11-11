@@ -413,7 +413,7 @@ class TestSessionRequest:
             {"ok": True, "status": 200, "response": {"result": "ok"}}
         )
         mock_serverless_client.queue_endpoint_request = MagicMock(return_value=resolved)
-        result = await sample_session.request(
+        await sample_session.request(
             route="/predict",
             payload={"input": "test"},
             cost=75,

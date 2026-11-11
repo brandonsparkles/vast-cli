@@ -10,7 +10,7 @@ class TestShowSshKeys:
             "ssh_keys": [{"id": 1, "ssh_key": "ssh-rsa AAAA..."}]
         })
         args = parse_argv(["show", "ssh-keys", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/ssh/" in call_args[0][0]
@@ -23,7 +23,7 @@ class TestShowApiKeys:
             "apikeys": [{"id": 1, "name": "test-key"}]
         })
         args = parse_argv(["show", "api-keys", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/auth/apikeys/" in call_args[0][0]

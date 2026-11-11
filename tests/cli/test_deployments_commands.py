@@ -10,7 +10,7 @@ class TestShowDeployments:
             "deployments": [{"id": 1, "name": "dep-1"}, {"id": 2, "name": "dep-2"}]
         })
         args = parse_argv(["show", "deployments", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/deployments" in call_args[0][0]
@@ -36,7 +36,7 @@ class TestShowDeployment:
             "deployment": {"id": 42, "name": "dep-42", "state": "running"}
         })
         args = parse_argv(["show", "deployment", "42", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/deployment/42/" in call_args[0][0]
@@ -112,7 +112,7 @@ class TestDeleteDeployment:
     def test_delete_deployment_raw(self, parse_argv, patch_get_client, mock_response):
         patch_get_client.delete.return_value = mock_response(200, {"success": True})
         args = parse_argv(["delete", "deployment", "42", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.delete.assert_called_once()
 
     def test_delete_deployment_error(self, parse_argv, patch_get_client, mock_response):

@@ -10,7 +10,7 @@ class TestShowUser:
             "email": "test@test.com", "id": 1, "balance": 10.0, "api_key": "secret"
         })
         args = parse_argv(["show", "user", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/users/current" in call_args[0][0]
@@ -32,7 +32,7 @@ class TestShowInvoices:
             "current": {"total": 5.0},
         })
         args = parse_argv(["show", "invoices", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/users/me/invoices" in call_args[0][0]
@@ -42,7 +42,7 @@ class TestShowEarnings:
     def test_show_earnings_raw(self, parse_argv, patch_get_client, mock_response):
         patch_get_client.get.return_value = mock_response(200, {"earnings": []})
         args = parse_argv(["show", "earnings", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/users/me/machine-earnings" in call_args[0][0]
@@ -64,7 +64,7 @@ class TestShowSubaccounts:
             "users": [{"id": 2, "email": "sub@test.com"}]
         })
         args = parse_argv(["show", "subaccounts", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/subaccounts" in call_args[0][0]
@@ -76,7 +76,7 @@ class TestShowIpaddrs:
             "results": [{"ip": "1.2.3.4", "first_seen": "2024-01-01"}]
         })
         args = parse_argv(["show", "ipaddrs", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/users/me/ipaddrs" in call_args[0][0]

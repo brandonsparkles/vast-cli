@@ -17,7 +17,7 @@ class TestShowClusters:
             }
         })
         args = parse_argv(["show", "clusters", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/clusters/" in call_args[0][0]
@@ -53,7 +53,7 @@ class TestShowOverlays:
              "cluster_id": 1, "instance_count": 2, "instances": [1, 2]}
         ])
         args = parse_argv(["show", "overlays", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/overlay/" in call_args[0][0]

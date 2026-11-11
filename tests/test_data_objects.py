@@ -1,5 +1,7 @@
 """Unit tests for data objects. No API calls."""
 
+import pytest
+
 from vastai.data.query import Query, Column
 from vastai.data.endpoint import EndpointConfig, EndpointData
 from vastai.data.deployment import DeploymentConfig, DeploymentData, DeploymentPutResponse
@@ -76,11 +78,8 @@ class TestQuery:
     def test_extend_conflict_raises(self):
         q = Query({})
         q.extend(Column("gpu_ram") >= 16000)
-        try:
+        with pytest.raises(ValueError, match="gpu_ram"):
             q.extend(Column("gpu_ram") >= 24000)
-            assert False, "Should have raised ValueError"
-        except ValueError as e:
-            assert "gpu_ram" in str(e)
 
     def test_extend_returns_self(self):
         q = Query({})

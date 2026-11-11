@@ -116,60 +116,6 @@ def _disable_self_test_support_bundle_by_default(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Server Worker test helpers (mocks for generate_client_response etc.)
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def make_mock_web_request():
-    """Factory: create a mock object for aiohttp web.Request in handler tests."""
-
-    def _make(spec_request: bool = False):
-        if spec_request:
-            from aiohttp import web
-
-            return MagicMock(spec=web.Request)
-        return MagicMock()
-
-    return _make
-
-
-@pytest.fixture
-def make_mock_model_response():
-    """Factory: create a mock model response for generate_client_response tests.
-
-    Returns a callable that accepts content_type, body, status, and optional
-    stream_chunks. If stream_chunks is provided, content.iter_any is an async
-    generator yielding those chunks; otherwise read() returns body.
-    """
-
-    def _make(
-        content_type: str = "application/json",
-        body: bytes | None = None,
-        status: int = 200,
-        stream_chunks: list[bytes] | None = None,
-    ):
-        mock = MagicMock()
-        mock.content_type = content_type
-        mock.status = status
-        mock.headers = MagicMock()
-        mock.headers.get = MagicMock(return_value=None)
-        mock.headers.copy = MagicMock(return_value={})
-        if stream_chunks is not None:
-
-            async def _iter():
-                for c in stream_chunks:
-                    yield c
-
-            mock.content.iter_any = _iter
-        else:
-            mock.read = AsyncMock(return_value=body or b"")
-        return mock
-
-    return _make
-
-
-# ---------------------------------------------------------------------------
 # Client Worker (vastai.serverless.client.worker) — single dict factory
 # ---------------------------------------------------------------------------
 

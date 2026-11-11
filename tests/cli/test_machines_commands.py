@@ -16,7 +16,7 @@ class TestShowMachines:
             ]
         })
         args = parse_argv(["show", "machines", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/machines" in call_args[0][0]

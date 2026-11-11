@@ -10,7 +10,7 @@ class TestShowEndpoints:
             "results": [{"id": 1, "endpoint_name": "my-endpoint"}]
         })
         args = parse_argv(["show", "endpoints", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/endptjobs/" in call_args[0][0]
@@ -43,7 +43,7 @@ class TestShowWorkergroups:
             "results": [{"id": 1, "name": "wg1"}]
         })
         args = parse_argv(["show", "workergroups", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/autojobs/" in call_args[0][0]

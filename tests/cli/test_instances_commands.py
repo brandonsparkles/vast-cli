@@ -223,7 +223,7 @@ class TestShowInstance:
             "instances": {"id": 123, "gpu_name": "RTX_4090", "start_date": time.time() - 100, "extra_env": []}
         })
         args = parse_argv(["show", "instance", "123", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "123" in call_args[0][0]
@@ -252,7 +252,7 @@ class TestDestroyInstance:
     def test_destroy_instance(self, parse_argv, patch_get_client, mock_response, capsys):
         patch_get_client.delete.return_value = mock_response(200, {"success": True})
         args = parse_argv(["destroy", "instance", "123", "--raw", "--yes"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.delete.assert_called_once()
         call_args = patch_get_client.delete.call_args
         assert "/instances/123/" in call_args[0][0]

@@ -20,7 +20,7 @@ class TestSearchOffers:
             "offers": [{"id": 1, "gpu_name": "RTX_4090", "num_gpus": 1}]
         })
         args = parse_argv(["search", "offers", "--no-default", "--raw", "num_gpus=1"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.post.assert_called_once()
         call_args = patch_get_client.post.call_args
         json_data = call_args[1]["json_data"]
@@ -90,7 +90,7 @@ class TestSearchBenchmarks:
             "benchmarks": [{"id": 1, "score": 95.5, "gpu_name": "RTX_3090"}],
         })
         args = parse_argv(["search", "benchmarks"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/benchmarks" in call_args[0][0]
@@ -125,7 +125,7 @@ class TestSearchInvoices:
             {"id": 1, "amount_cents": 500}
         ])
         args = parse_argv(["search", "invoices"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/invoices" in call_args[0][0]

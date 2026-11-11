@@ -30,7 +30,7 @@ class TestShowMembers:
             "members": [{"id": 1, "email": "user@test.com", "role": "admin"}]
         })
         args = parse_argv(["show", "members", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/team/members/" in call_args[0][0]
@@ -42,7 +42,7 @@ class TestShowTeamRoles:
             {"name": "admin", "permissions": {"all": True}}
         ])
         args = parse_argv(["show", "team-roles", "--raw"])
-        result = args.func(args)
+        args.func(args)
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/team/roles-full/" in call_args[0][0]
