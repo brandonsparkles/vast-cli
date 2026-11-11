@@ -200,9 +200,25 @@ def _migrate_legacy_api_key(src, dst):
         raise
 
 
-if not os.path.exists(APIKEY_FILE) and os.path.exists(APIKEY_FILE_HOME):
-    #print(f'copying key from {APIKEY_FILE_HOME} -> {APIKEY_FILE}')
-    _migrate_legacy_api_key(APIKEY_FILE_HOME, APIKEY_FILE)
+def _maybe_migrate_legacy_api_key(src, dst):
+    """Run the legacy key migration at import time without ever crashing the CLI.
+
+    ``os.path.exists(dst)`` is False for a dangling symlink, and two first-run
+    processes can race, so O_EXCL in _migrate_legacy_api_key can raise
+    FileExistsError here. That must not abort every CLI invocation at import.
+    """
+    if os.path.exists(dst) or not os.path.exists(src):
+        return
+    #print(f'copying key from {src} -> {dst}')
+    try:
+        _migrate_legacy_api_key(src, dst)
+    except FileExistsError:
+        # A concurrent first run already created it, or a dangling symlink sits at dst.
+        if os.path.islink(dst) and not os.path.exists(dst):
+            print(f"warning: {dst} is a dangling symlink; remove it to migrate {src}", file=sys.stderr)
+
+
+_maybe_migrate_legacy_api_key(APIKEY_FILE_HOME, APIKEY_FILE)
 
 
 def format_key_suffix(k):

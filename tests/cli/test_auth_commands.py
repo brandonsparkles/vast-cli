@@ -124,6 +124,31 @@ class TestLegacyKeyMigration:
             _migrate_legacy_api_key(str(src), str(dst))
         assert dst.read_text() == OTHER_API_KEY
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX symlinks")
+    def test_import_time_migration_survives_a_dangling_symlink(self, tmp_path, capsys):
+        from vastai.cli.util import _maybe_migrate_legacy_api_key
+        src = tmp_path / ".vast_api_key"
+        src.write_text(API_KEY)
+        dst = tmp_path / "vast_api_key"
+        dst.symlink_to(tmp_path / "missing-target")
+        _maybe_migrate_legacy_api_key(str(src), str(dst))
+        assert "dangling symlink" in capsys.readouterr().err
+        assert not (tmp_path / "missing-target").exists()
+
+    def test_import_time_migration_tolerates_a_concurrent_first_run(self, tmp_path, monkeypatch):
+        import vastai.cli.util as util
+        src = tmp_path / ".vast_api_key"
+        src.write_text(API_KEY)
+        dst = tmp_path / "vast_api_key"
+
+        def racing(s, d):
+            dst.write_text(OTHER_API_KEY)  # the other process wins the race
+            raise FileExistsError(d)
+
+        monkeypatch.setattr(util, "_migrate_legacy_api_key", racing)
+        util._maybe_migrate_legacy_api_key(str(src), str(dst))
+        assert dst.read_text() == OTHER_API_KEY
+
 
 class TestSetApiKey:
     @pytest.fixture
