@@ -568,8 +568,8 @@ def tfa__login(args):
         if "session_key" in response_data:
             session_key = response_data["session_key"]
             if session_key != args.api_key:
-                with open(TFAKEY_FILE, "w") as f:
-                    f.write(session_key)
+                # The session key is a credential: owner-only from the first byte, like the API key.
+                write_private_file(TFAKEY_FILE, session_key)
                 print(f"{SUCCESS} 2FA login successful! Session key saved to {TFAKEY_FILE}")
             else:
                 print(f"{SUCCESS} 2FA login successful! Your session key has been refreshed.")

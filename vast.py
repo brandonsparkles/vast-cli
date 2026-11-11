@@ -27,7 +27,6 @@ import urllib3
 import atexit
 from contextlib import redirect_stdout, redirect_stderr
 from io import StringIO
-from typing import Optional
 import shutil
 import logging
 import textwrap
@@ -242,9 +241,60 @@ APIKEY_FILE = os.path.join(DIRS['config'], "vast_api_key")
 APIKEY_FILE_HOME = os.path.expanduser("~/.vast_api_key") # Legacy
 TFAKEY_FILE = os.path.join(DIRS['config'], "vast_tfa_key")
 
-if not os.path.exists(APIKEY_FILE) and os.path.exists(APIKEY_FILE_HOME):
-  #print(f'copying key from {APIKEY_FILE_HOME} -> {APIKEY_FILE}')
-  shutil.copyfile(APIKEY_FILE_HOME, APIKEY_FILE)
+def _migrate_legacy_api_key(src, dst):
+  """Copy the legacy ~/.vast_api_key to ``dst`` readable by the owner only.
+
+  shutil.copyfile copies content but not the mode, so the new file got the umask
+  default (0644) and left the key group/world-readable on a multi-user host.
+  O_EXCL with mode 0600 creates it private from the first byte and never follows
+  a pre-planted symlink at ``dst`` (same approach as vastai/cli/util.py).
+  """
+  fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+  try:
+    with open(src, "rb") as reader, os.fdopen(fd, "wb") as writer:
+      shutil.copyfileobj(reader, writer)
+  except BaseException:
+    try:
+      os.unlink(dst)
+    except OSError:
+      pass
+    raise
+
+
+def _write_private_file(path, text):
+  """Write ``text`` to ``path`` owner-readable only from the first byte, via a
+  temp file renamed into place (same approach as vastai/cli/commands/auth.py)."""
+  import tempfile
+  fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".vast_api_key.")
+  try:
+    with os.fdopen(fd, "wb") as f:
+      f.write(text.encode())
+    os.replace(tmp, path)
+  except BaseException:
+    os.unlink(tmp)
+    raise
+
+
+def _maybe_migrate_legacy_api_key(src, dst):
+  """Run the legacy key migration at import time without ever crashing the CLI.
+
+  ``os.path.exists(dst)`` is False for a dangling symlink, and two first-run
+  processes can race, so O_EXCL in _migrate_legacy_api_key can raise
+  FileExistsError here. That must not abort every CLI invocation at import
+  (same approach as vastai/cli/util.py).
+  """
+  if os.path.exists(dst) or not os.path.exists(src):
+    return
+  #print(f'copying key from {src} -> {dst}')
+  try:
+    _migrate_legacy_api_key(src, dst)
+  except FileExistsError:
+    # A concurrent first run already created it, or a dangling symlink sits at dst.
+    if os.path.islink(dst) and not os.path.exists(dst):
+      print(f"warning: {dst} is a dangling symlink; remove it to migrate {src}", file=sys.stderr)
+
+
+_maybe_migrate_legacy_api_key(APIKEY_FILE_HOME, APIKEY_FILE)
 
 
 api_key_guard = object()
@@ -392,14 +442,14 @@ def http_request(verb, args, req_url, headers: dict[str, str] | None = None, jso
 def http_get(args, req_url, headers = None, json = None):
     return http_request('GET', args, req_url, headers, json)
 
-def http_put(args, req_url, headers = None, json = {}):
-    return http_request('PUT', args, req_url, headers, json)
+def http_put(args, req_url, headers = None, json = None):
+    return http_request('PUT', args, req_url, headers, {} if json is None else json)
 
-def http_post(args, req_url, headers = None, json={}):
-    return http_request('POST', args, req_url, headers, json)
+def http_post(args, req_url, headers = None, json = None):
+    return http_request('POST', args, req_url, headers, {} if json is None else json)
 
-def http_del(args, req_url, headers = None, json={}):
-    return http_request('DELETE', args, req_url, headers, json)
+def http_del(args, req_url, headers = None, json = None):
+    return http_request('DELETE', args, req_url, headers, {} if json is None else json)
 
 
 def load_permissions_from_file(file_path):
@@ -492,8 +542,8 @@ class apwrap(object):
             # TODO: Sometimes the parser.command has a help parameter. Ideally
             # I'd extract this during the sdk phase but for the life of me
             # I can't find it.
-            setattr(func, "mysignature", sp)
-            setattr(func, "mysignature_help", help_)
+            func.mysignature = sp
+            func.mysignature_help = help_
 
             self.subparser_objs.append(sp)
             
@@ -566,7 +616,7 @@ class apwrap(object):
             myCompleter = complete_sshkeys
             
         if myCompleter:
-            setattr(tsp, 'completer', myCompleter)
+            tsp.completer = myCompleter
 
 
 class MyWideHelpFormatter(argparse.RawTextHelpFormatter):
@@ -990,9 +1040,6 @@ def version_string_sort(a, b) -> int:
     :param str b:
     :return int:
     """
-    a_parts = a.split(".")
-    b_parts = b.split(".")
-
     return 0
 
 
@@ -1024,7 +1071,6 @@ offers_fields = {
     "gpu_name",
     "gpu_ram",
     "gpu_total_ram",
-    "gpu_display_active",
     "gpu_max_power",
     "gpu_max_temp",
     "has_avx",
@@ -1072,7 +1118,7 @@ offers_mult = {
 }
 
 
-def parse_query(query_str: str, res: Dict = None, fields = {}, field_alias = {}, field_multiplier = {}) -> Dict:
+def parse_query(query_str: str, res: Dict = None, fields = None, field_alias = None, field_multiplier = None) -> Dict:
     """
     Basically takes a query string (like the ones in the examples of commands for the search__offers function) and
     processes it into a dict of URL parameters to be sent to the server.
@@ -1085,6 +1131,9 @@ def parse_query(query_str: str, res: Dict = None, fields = {}, field_alias = {},
         return res
 
     if res is None: res = {}
+    fields = {} if fields is None else fields
+    field_alias = {} if field_alias is None else field_alias
+    field_multiplier = {} if field_multiplier is None else field_multiplier
     if type(query_str) == list:
         query_str = " ".join(query_str)
     query_str = query_str.strip()
@@ -1552,7 +1601,7 @@ def change__bid(args: argparse.Namespace):
     
     r = http_put(args, url, headers=headers, json=json_blob)
     r.raise_for_status()
-    print("Per gpu bid price changed".format(r.json()))
+    print("Per gpu bid price changed")
 
 
 
@@ -2254,7 +2303,7 @@ def generate_ssh_key(auto_yes=False):
             '-C', f'{os.getenv("USER") or os.getenv("USERNAME", "user")}-vast.ai'  # User
         ]
         
-        result = subprocess.run(
+        subprocess.run(
             cmd,
             capture_output=True,
             text=True,
@@ -3873,7 +3922,7 @@ def reset__api_key(args):
         print(json_blob)
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
-    print("api-key reset ".format(r.json()))
+    print("api-key reset ")
 
 
 def exec_with_threads(f, args, nt=16, max_retries=5):
@@ -4788,8 +4837,7 @@ def set__api_key(args):
     """Caution: a bad API key will make it impossible to connect to the servers.
     :param argparse.Namespace args: should supply all the command-line options
     """
-    with open(APIKEY_FILE, "w") as writer:
-        writer.write(args.new_api_key)
+    _write_private_file(APIKEY_FILE, args.new_api_key)
     print("Your api key has been saved in {}".format(APIKEY_FILE))
     
     APIKEY_FILE_HOME = os.path.expanduser("~/.vast_api_key") # Legacy
@@ -5234,7 +5282,6 @@ def show__earnings(args):
     Minutes = 60.0
     Hours	= 60.0*Minutes
     Days	= 24.0*Hours
-    Years	= 365.0*Days
     cday    = time.time() / Days
     sday = cday - 1.0
     eday = cday - 1.0
@@ -5249,7 +5296,6 @@ def show__earnings(args):
     if args.end_date:
         try:
             end_date = dateutil.parser.parse(str(args.end_date))
-            end_date_txt = end_date.isoformat()
             end_timestamp = end_date.timestamp()
             eday = end_timestamp / Days
         except ValueError as e:
@@ -5258,7 +5304,6 @@ def show__earnings(args):
     if args.start_date:
         try:
             start_date = dateutil.parser.parse(str(args.start_date))
-            start_date_txt = start_date.isoformat()
             start_timestamp = start_date.timestamp()
             sday = start_timestamp / Days
         except ValueError as e:
@@ -5784,13 +5829,15 @@ def _fetch_all_instances_v1(args, select_filters=None):
     usage="vastai show instances [OPTIONS] [--api-key API_KEY] [--raw]",
     help="Display user's current instances"
 )
-def show__instances(args = {}, extra = {}):
+def show__instances(args = None, extra = None):
     """
     Shows the stats on the machine the user is renting.
 
     :param argparse.Namespace args: should supply all the command-line options
     :rtype:
     """
+    args = {} if args is None else args
+    extra = {} if extra is None else extra
     rows = _fetch_all_instances_v1(args)
     for i, row in enumerate(rows):
         row = {k: strip_strings(v) for k, v in row.items()}
@@ -7828,11 +7875,8 @@ def update__ssh_key(args):
     print(r.json())
 
 def convert_dates_to_timestamps(args):
-    selector_flag = ""
     end_timestamp = time.time()
     start_timestamp = time.time() - (24*60*60)
-    start_date_txt = ""
-    end_date_txt = ""
 
     import dateutil
     from dateutil import parser
@@ -7840,7 +7884,6 @@ def convert_dates_to_timestamps(args):
     if args.end_date:
         try:
             end_date = dateutil.parser.parse(str(args.end_date))
-            end_date_txt = end_date.isoformat()
             end_timestamp = time.mktime(end_date.timetuple())
         except ValueError as e:
             print(f"Warning: Invalid end date format! Ignoring end date! \n {str(e)}")
@@ -7848,7 +7891,6 @@ def convert_dates_to_timestamps(args):
     if args.start_date:
         try:
             start_date = dateutil.parser.parse(str(args.start_date))
-            start_date_txt = start_date.isoformat()
             start_timestamp = time.mktime(start_date.timetuple())
         except ValueError as e:
             print(f"Warning: Invalid start date format! Ignoring end date! \n {str(e)}")
@@ -8276,7 +8318,6 @@ def list__machines(args):
     """
     """
     return [list_machine(args, id) for id in args.ids]
-    return res
 
 
 
@@ -8929,7 +8970,7 @@ def set__min_bid(args):
         print(json_blob)
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
-    print("Per gpu min bid price changed".format(r.json()))
+    print("Per gpu min bid price changed")
 
 
 @parser.command(

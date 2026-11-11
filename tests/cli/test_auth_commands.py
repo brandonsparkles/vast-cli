@@ -91,6 +91,7 @@ class TestDeleteEnvVar:
 
 API_KEY = "0123456789abcdef" * 4
 OTHER_API_KEY = "fedcba9876543210" * 4
+SESSION_KEY = "tfa-session-key-0123456789"
 
 
 class TerminalStdin(io.StringIO):
@@ -286,6 +287,29 @@ class TestTfaStatus:
         patch_get_client.get.assert_called_once()
         call_args = patch_get_client.get.call_args
         assert "/tfa/status/" in call_args[0][0]
+
+
+class TestTfaLoginKeyFile:
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+    def test_session_key_is_owner_only_under_a_permissive_umask(self, tmp_path, monkeypatch, capsys):
+        from vastai.cli.commands import auth
+
+        key_file = tmp_path / "vast_tfa_key"
+        key_file.write_text("old")
+        key_file.chmod(0o644)  # a looser file left by an earlier version stays loose under open(..., "w")
+        monkeypatch.setattr("vastai.cli.util.TFAKEY_FILE", str(key_file))
+        monkeypatch.setattr(auth, "get_client", lambda args: object())
+        monkeypatch.setattr(auth.auth_api, "tfa_login", lambda client, **kw: {"session_key": SESSION_KEY})
+        args = argparse.Namespace(
+            api_key=API_KEY, code="123456", backup_code=None, method_type="totp", secret=None, method_id=None,
+        )
+        old_umask = os.umask(0o022)
+        try:
+            auth.tfa__login(args)
+        finally:
+            os.umask(old_umask)
+        assert key_file.read_text() == SESSION_KEY
+        assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
 
 
 class TestTfaMethodFieldsFormatUtc:
