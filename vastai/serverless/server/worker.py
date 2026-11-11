@@ -159,6 +159,11 @@ class EndpointHandlerFactory:
                                         f'Error generating benchmark data for "{handler_config.route}" handler: {ex}'
                                     )
                                 )
+                        else:
+                            raise Exception(
+                                f'Error generating benchmark data for "{handler_config.route}" handler: '
+                                "BenchmarkConfig has neither dataset nor generator!"
+                            )
                     else:
                         raise (
                             Exception(

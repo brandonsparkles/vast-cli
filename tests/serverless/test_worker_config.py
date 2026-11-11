@@ -454,11 +454,11 @@ class TestEndpointHandlerFactoryCreatedPayload:
         1. Creating HandlerConfig with BenchmarkConfig() (no dataset, no generator)
         2. Creating factory and getting handler
         3. Calling payload_cls().for_test()
-        4. Asserting an UnboundLocalError is raised (no dataset or generator leaves test_data unbound)
+        4. Asserting an Exception naming the route and the missing dataset/generator is raised (not UnboundLocalError)
 
         Assumptions:
         - Exactly one handler must have BenchmarkConfig for get_benchmark_handler; this config has one
-        - A BenchmarkConfig with neither dataset nor generator skips both branches, so test_data is never bound
+        - A BenchmarkConfig with neither dataset nor generator hits an explicit else that raises a descriptive Exception
         """
         config = server_worker_config(
             "from_handlers",
@@ -471,8 +471,9 @@ class TestEndpointHandlerFactoryCreatedPayload:
         )
         factory = EndpointHandlerFactory(config)
         handler = factory.get_handler("/")
-        with pytest.raises(UnboundLocalError):
+        with pytest.raises(Exception, match="neither dataset nor generator") as excinfo:
             handler.payload_cls().for_test()
+        assert not isinstance(excinfo.value, UnboundLocalError)
 
     def test_payload_for_test_raises_when_benchmark_config_is_none(
         self, server_worker_config
