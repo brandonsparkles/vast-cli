@@ -26,7 +26,6 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
   "xdg>=1.0.0",
-  "borb~=2.1.25",
   "requests>=2.33.0",
   "python-dateutil>=2.8.2",
   "urllib3>=2.7.0,<3.0",
@@ -44,6 +43,9 @@ dependencies = [
   "pillow>=13.0.0,<14.0.0",
   "typing-extensions>=4.6.0"
 ]
+
+[project.optional-dependencies]
+pdf = ["borb~=2.1.25"]
 
 [tool.poetry]
 packages = [

@@ -13,7 +13,10 @@ from pathlib import Path
 import pytest
 from pypdf import PdfReader
 
-from vastai.pdf import vast_pdf
+@pytest.fixture(scope="module")
+def vast_pdf():
+    pytest.importorskip("borb")
+    return importlib.import_module("vastai.pdf.vast_pdf")
 
 
 @pytest.mark.parametrize(
@@ -21,7 +24,7 @@ from vastai.pdf import vast_pdf
     [(n, "1.25") for n in [0, 1, 18, 19, 48, 49]] + [(1, "0.58"), (19, "0.58")],
 )
 def test_invoice_security_dependency_compatibility(
-    tmp_path, monkeypatch, count, charge_amount
+    vast_pdf, tmp_path, monkeypatch, count, charge_amount
 ):
     monkeypatch.chdir(tmp_path)
     if os.environ.get("SPARKLES_QUALIFICATION_ARTIFACTS"):
@@ -85,8 +88,10 @@ def test_pdf_dependency_import_error_keeps_original_cause(monkeypatch):
             raise ImportError("synthetic missing PDF dependency")
         return original(name, *args, **kwargs)
 
+    module_spec = importlib.util.find_spec("vastai.pdf.vast_pdf")
+    assert module_spec is not None and module_spec.origin is not None
     spec = importlib.util.spec_from_file_location(
-        "vast_pdf_dependency_probe", vast_pdf.__file__
+        "vast_pdf_dependency_probe", module_spec.origin
     )
     module = importlib.util.module_from_spec(spec)
     with monkeypatch.context() as patch:
@@ -105,7 +110,9 @@ def test_pdf_dependency_import_error_keeps_original_cause(monkeypatch):
         (["0.58"], True, -0.58),
     ],
 )
-def test_invoice_cent_totals_preserve_floor_semantics(amounts, negative, expected):
+def test_invoice_cent_totals_preserve_floor_semantics(
+    vast_pdf, amounts, negative, expected
+):
     assert (
         vast_pdf.compute_column_sum(
             [{"amount": value} for value in amounts], "amount", negative
@@ -117,5 +124,5 @@ def test_invoice_cent_totals_preserve_floor_semantics(amounts, negative, expecte
 @pytest.mark.parametrize(
     "value,expected", [(1.25, "-$1.25"), (-0.25, "$0.25"), (0.0, "$0.00")]
 )
-def test_invoice_currency_keeps_sign_attached_to_amount(value, expected):
+def test_invoice_currency_keeps_sign_attached_to_amount(vast_pdf, value, expected):
     assert vast_pdf.format_float_val_as_currency(value) == expected

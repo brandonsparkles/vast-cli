@@ -26,7 +26,10 @@ tests now assert that existing contract.
 The new PDF suite checks empty invoices, first-page and later-page boundaries,
 embedded images, final row text, both output filenames and exact monetary
 totals using independent pypdf parsing. Local qualification includes PDF/archive
-tests and treats warnings as errors. Both Poetry lockfiles include test-only
+tests and treats warnings as errors. The retained invoice module has no CLI or
+SDK caller and is maintained on a best-effort basis. Install `vastai[pdf]` to
+use it directly. Wheel qualification installs the PDF extra explicitly.
+Both Poetry lockfiles include test-only
 dependencies; production installs must omit development dependencies.
 Inherited GitHub workflow files stay unchanged for upstream merges; Actions is
 disabled on this fork. Local fleet hooks and qualification own validation.
