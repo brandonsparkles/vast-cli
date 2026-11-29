@@ -15,7 +15,11 @@ from pypdf import PdfReader
 
 @pytest.fixture(scope="module")
 def vast_pdf():
-    pytest.importorskip("borb")
+    # Under wheel qualification the PDF extra must be installed: counting a
+    # skipped case as covered would let a wheel without borb qualify. Let the
+    # module import raise there; skip only for ordinary local runs.
+    if not os.environ.get("SPARKLES_QUALIFICATION_ARTIFACTS"):
+        pytest.importorskip("borb")
     return importlib.import_module("vastai.pdf.vast_pdf")
 
 
