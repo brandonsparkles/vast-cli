@@ -17,7 +17,7 @@ graph. A package version alone does not identify this build.
 
 The fork uses `aiodns` 4 and `pycares` 5 for asynchronous DNS, `cryptography` 51
 for TLS support and `pycryptodome` 4 for serverless signature checks.
-The optional invoice renderer uses `reportlab` 4 and Pillow 13. Borb 3.0.9 has
+The optional invoice renderer uses `reportlab` 5 and Pillow 13. Borb 3.0.9 has
 case-colliding wheel entries on macOS and enables usage telemetry. Render each
 invoice once locally, then save identical bytes to both filenames. Preserve
 the 18/30 row page boundaries and floor each amount to cents before summing.
