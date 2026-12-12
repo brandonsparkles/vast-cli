@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from pypdf import PdfReader
 
+
 @pytest.fixture(scope="module")
 def vast_pdf():
     # Under wheel qualification the PDF extra must be installed: counting a
@@ -131,3 +132,37 @@ def test_invoice_cent_totals_preserve_floor_semantics(
 )
 def test_invoice_currency_keeps_sign_attached_to_amount(vast_pdf, value, expected):
     assert vast_pdf.format_float_val_as_currency(value) == expected
+
+
+@pytest.mark.parametrize("description", ["Long description " * 20, "W" * 2100])
+def test_long_invoice_items_wrap_without_shrinking_or_repeating_amounts(
+    vast_pdf, tmp_path, monkeypatch, description
+):
+    monkeypatch.chdir(tmp_path)
+    user = dict(
+        fullname="QA",
+        billaddress_line1="Street",
+        billaddress_line2="",
+        billaddress_city="City",
+        billaddress_zip="10000",
+    )
+    row = dict(type="charge", timestamp=1700000000, amount="1.25", description="Short")
+    rows = [row] * 17 + [dict(row, description=description, amount="9.23", rate="1")]
+    output = tmp_path / "wrapped.pdf"
+    vast_pdf.generate_invoice(
+        user, rows, {"header_text": "Test", "pdf_filename": str(output)}
+    )
+    pages = PdfReader(output).pages
+    assert len(pages) == vast_pdf.compute_pages_needed(rows) >= 2
+    fragments = []
+
+    def visit(text, cm, tm, font, size):
+        if text.strip():
+            assert size >= 10
+            if text.startswith(("Long", "W", "description")):
+                fragments.append(text.strip())
+
+    text = "".join(page.extract_text(visitor_text=visit) for page in pages)
+    assert "".join("".join(fragments).split()) == "".join(description.split())
+    assert text.count("-$9.23") == 1
+    assert text.count("-$30.48") == 2

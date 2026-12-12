@@ -4,7 +4,6 @@
 # vast_pdf: Library of functions to create PDF reports of various type.
 # Currently only makes invoices.
 import datetime
-import math
 from decimal import ROUND_FLOOR, Decimal
 
 from io import BytesIO
@@ -12,6 +11,8 @@ from pathlib import Path
 
 try:
     from reportlab.lib.pagesizes import A4
+    from reportlab.lib.textsplit import wordSplit
+    from reportlab.lib.utils import simpleSplit
     from reportlab.pdfgen.canvas import Canvas
 except ImportError as error:
     raise ImportError(
@@ -143,16 +144,36 @@ def compute_column_sum(
     return float(total.quantize(Decimal("0.01"), rounding=ROUND_FLOOR))
 
 
-def compute_pages_needed(rows_invoice: list[dict]) -> int:
-    """Function to work out how many pages we need so that the page_count can be filled in at the top of every page.
+ITEM_WIDTH = A4[0] - 2 * 42 - 236
 
-    :param typing.List[typing.Dict] rows_invoice: The list of dicts we use elsewhere.
-    :rtype int:
-    """
-    num_rows_invoice = len(rows_invoice)
-    num_rows_invoice = num_rows_invoice - num_rows_first_page
-    page_count: int = math.ceil(num_rows_invoice / num_rows_subsequents_pages) + 1
-    return page_count
+
+def _invoice_pages(rows):
+    """One 20-point slot per wrapped line. Print financial cells only once."""
+    pages = [[]]
+    capacity = num_rows_first_page
+    for charge in product_rows(rows):
+        lines = []
+        for line in simpleSplit(str(charge.name), "Helvetica", 10, ITEM_WIDTH):
+            lines.extend(
+                part for _, part in wordSplit(line, ITEM_WIDTH, "Helvetica", 10)
+            )
+        if not lines:
+            lines = [""]
+        # Keep ordinary items together. Allow a very large item to span pages.
+        if pages[-1] and len(pages[-1]) + len(lines) > capacity:
+            pages.append([])
+            capacity = num_rows_subsequents_pages
+        for index, line in enumerate(lines):
+            if len(pages[-1]) == capacity:
+                pages.append([])
+                capacity = num_rows_subsequents_pages
+            pages[-1].append((line, charge if index == 0 else None))
+    return pages
+
+
+def compute_pages_needed(rows_invoice: list[dict]) -> int:
+    """Count the same wrapped lines used by the renderer."""
+    return len(_invoice_pages(rows_invoice))
 
 
 def generate_invoice(
@@ -166,8 +187,8 @@ def generate_invoice(
     left, right = 42, width - 42
     date = datetime.date.today()
     total = format_float_val_as_currency(compute_column_sum(rows_invoice, "amount"))
-    pages = compute_pages_needed(rows_invoice)
-    start = 0
+    layout = _invoice_pages(rows_invoice)
+    pages = len(layout)
 
     def label(x, y, text, space, size=10, bold=False, align_right=False):
         font = "Helvetica-Bold" if bold else "Helvetica"
@@ -230,12 +251,9 @@ def generate_invoice(
         if not rows_invoice:
             label(left, y, "NO DATA", 160, 12, True)
         else:
-            stop = start + (
-                num_rows_first_page if first else num_rows_subsequents_pages
-            )
-            charges = product_rows(rows_invoice[start:stop])
-            start = stop
-            for i, charge in enumerate([None, *charges]):
+            for i, (description, charge) in enumerate(
+                [("Item", None), *layout[page - 1]]
+            ):
                 pdf.setFillColorRGB(
                     *(
                         (0.04, 0.22, 0.33)
@@ -247,19 +265,21 @@ def generate_invoice(
                 )
                 pdf.rect(left, y - 6, right - left, 20, fill=1, stroke=0)
                 pdf.setFillGray(0 if i else 1)
-                if charge is None:
+                if i == 0:
                     cells = ("Item", "Quantity", "Rate", "Amount")
+                elif charge is None:
+                    cells = (description, "", "", "")
                 else:
                     payment = charge.type == "payment"
                     cells = (
-                        charge.name,
+                        description,
                         "" if payment else f"{charge.quantity:.2f}",
                         "" if payment else format_float_val_as_currency(charge.rate),
                         format_float_val_as_currency(charge.amount),
                     )
                 for j, (x, space) in enumerate(
                     [
-                        (left + 5, right - left - 236),
+                        (left + 5, ITEM_WIDTH),
                         (right - 164, 60),
                         (right - 87, 72),
                         (right - 5, 77),
