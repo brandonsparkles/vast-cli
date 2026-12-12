@@ -115,6 +115,18 @@ Remove only repairs that upstream actually incorporates. Keep the regressions
 and immutable provenance checks. Never restore vulnerable exact pins merely
 to match upstream metadata.
 
+Upstream checks so far:
+
+- 2026-12-12: upstream 1.14.0 (published 2026-12-05) does not qualify and was
+  not run. Its `pyproject.toml` still pins exact versions below this fork's
+  security floor: `cryptography==49.0.0` (fork: 51), `pillow==12.2.0` (fork:
+  Pillow 13) and `pycares==4.11.0` (fork: 5). The sdist is
+  `vastai-1.14.0.tar.gz`, sha256
+  `32daeae17eb3b52361a822da4aebf5fa377edd6d93cd3312bd0a76e60d0f5fdf`. Every
+  source file this fork changed still differs from it, so none of the repairs
+  can be dropped yet. Re-check at the next upstream release; the first step is
+  these three constraints, before any wheel is built.
+
 ## Dependency checks during a rebase
 
 - The synchronous API client uses `requests`. Machine commands also call
