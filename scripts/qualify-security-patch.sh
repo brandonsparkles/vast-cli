@@ -100,7 +100,7 @@ def pytest_collection_finish(session):
 PY
 test_command=(uvx --python "${SPARKLES_QUALIFICATION_PYTHON:-/usr/bin/python3.12}"
     --constraints "$artifacts/test-constraints.txt" \
-    --with "${wheel}[pdf]" --with 'pypdf>=7.3.1,<8' --with pytest-mock --with pytest-asyncio
+    --with "${wheel}[pdf]" --with 'pypdf>=7.3.1,<8' --with pytest-asyncio
     --with pytest-cov --with pyOpenSSL --from pytest pytest)
 # Collection must come from the command line and the tracked tree only: an inherited PYTEST_PLUGINS module could
 # narrow it, and PYTEST_DISABLE_PLUGIN_AUTOLOAD would drop the pytest-* plugins installed above.

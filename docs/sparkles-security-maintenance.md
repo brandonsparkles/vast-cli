@@ -114,3 +114,22 @@ graph and its retained CLI, SDK and invoice behavior passes these checks.
 Remove only repairs that upstream actually incorporates. Keep the regressions
 and immutable provenance checks. Never restore vulnerable exact pins merely
 to match upstream metadata.
+
+## Dependency checks during a rebase
+
+- The synchronous API client uses `requests`. Machine commands also call
+  `urllib3` directly for warning handling. Async and serverless clients use
+  `aiohttp`, and the serverless backend uses `anyio` for async file access.
+  Remote deployment annotations import `Unpack` from `typing-extensions`.
+- The CLI uses `argcomplete` for shell completion and `rich` for benchmark
+  displays. The tests project gets Rich through its local SDK dependency.
+  Search preprocessing in `vastai/utils.py` uses `pyparsing`. Both billing
+  entry points parse dates with `python-dateutil`.
+- The root dev group and the tests project use `pytest-asyncio` to run async
+  client tests. For local coverage, both environments provide `pytest-cov`
+  for `pytest --cov=vastai`. Keep release qualification on its prescribed
+  command so the offline collection and execution counts remain comparable.
+- TLS tests generate certificate fixtures with `cryptography` in
+  `tests/conftest.py`. Both environments need `pyOpenSSL` for tests in
+  `tests/serverless/test_client_ssl.py` that check the certificate chain.
+  Invoice tests use `pypdf` to read the generated PDFs independently.
