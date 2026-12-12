@@ -1,6 +1,6 @@
 # Sparkles Vast CLI security maintenance
 
-**Keywords:** Vast CLI, vastai, managed fork, security update, Pillow 13, cryptography 50, invoice PDF, qualification, immutable provenance
+**Keywords:** Vast CLI, vastai, managed fork, security update, Pillow 13, cryptography 51, invoice PDF, qualification, immutable provenance
 
 This maintained fork starts at upstream `v1.11.0`, commit
 `4727235e75470ab26b231c1bdb1415f6ca815d1d` (branch `sparkles-security-v1.11`;
@@ -15,11 +15,13 @@ official PyPI wheel. Installers must pin a full fork Git commit, retain PEP 610
 `direct_url.json`, and record the wheel hash and complete resolved dependency
 graph. A package version alone does not identify this build.
 
-The patch permits cryptography 50 and Pillow 13, raises Python's minimum to
-3.11, and retains Borb 2.1.25. Borb 3 is a separate migration. Invoice repairs
-use Borb 2's public document, table and margin APIs; flatten transparent logos
-onto the invoice's white background; preserve exact cents through Decimal
-arithmetic; and retain useful dependency import errors. API key files close
+The fork uses `aiodns` 4 and `pycares` 5 for asynchronous DNS, `cryptography` 51
+for TLS support and `pycryptodome` 4 for serverless signature checks.
+The optional invoice renderer uses `reportlab` 4 and Pillow 13. Borb 3.0.9 has
+case-colliding wheel entries on macOS and enables usage telemetry. Render each
+invoice once locally, then save identical bytes to both filenames. Preserve
+the 18/30 row page boundaries and floor each amount to cents before summing.
+Tests use `pypdf` 7 to check the rendered file. API key files close
 through context managers. Production archive behavior remains gzip; stale
 tests now assert that existing contract.
 

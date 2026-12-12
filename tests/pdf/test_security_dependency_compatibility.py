@@ -16,10 +16,10 @@ from pypdf import PdfReader
 @pytest.fixture(scope="module")
 def vast_pdf():
     # Under wheel qualification the PDF extra must be installed: counting a
-    # skipped case as covered would let a wheel without borb qualify. Let the
+    # skipped case as covered would let a wheel without reportlab qualify. Let the
     # module import raise there; skip only for ordinary local runs.
     if not os.environ.get("SPARKLES_QUALIFICATION_ARTIFACTS"):
-        pytest.importorskip("borb")
+        pytest.importorskip("reportlab")
     return importlib.import_module("vastai.pdf.vast_pdf")
 
 
@@ -37,7 +37,7 @@ def test_invoice_security_dependency_compatibility(
         installed = Path(importlib.metadata.distribution("vastai").locate_file(""))
         assert Path(vast_pdf.__file__).resolve().is_relative_to(installed.resolve())
     assert importlib.metadata.version("pillow").startswith("13.")
-    assert importlib.metadata.version("cryptography").startswith("50.")
+    assert importlib.metadata.version("cryptography").startswith("51.")
     user = {
         "fullname": "QA Customer",
         "billaddress_line1": "1 Test Street",
@@ -66,6 +66,7 @@ def test_invoice_security_dependency_compatibility(
         {"header_text": "Synthetic qualification only", "pdf_filename": str(output)},
     )
     pages = max(1, 1 + math.ceil(max(0, count - 18) / 30))
+    assert output.read_bytes() == (tmp_path / "latest-invoice.pdf").read_bytes()
     for path in (output, tmp_path / "latest-invoice.pdf"):
         reader = PdfReader(path)
         assert len(reader.pages) == pages
@@ -88,7 +89,7 @@ def test_pdf_dependency_import_error_keeps_original_cause(monkeypatch):
     original = builtins.__import__
 
     def blocked(name, *args, **kwargs):
-        if name.startswith("borb"):
+        if name.startswith("reportlab"):
             raise ImportError("synthetic missing PDF dependency")
         return original(name, *args, **kwargs)
 
@@ -100,7 +101,7 @@ def test_pdf_dependency_import_error_keeps_original_cause(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     with monkeypatch.context() as patch:
         patch.setattr(builtins, "__import__", blocked)
-        with pytest.raises(ImportError, match="compatible borb") as caught:
+        with pytest.raises(ImportError, match="compatible reportlab") as caught:
             spec.loader.exec_module(module)
     assert str(caught.value.__cause__) == "synthetic missing PDF dependency"
 

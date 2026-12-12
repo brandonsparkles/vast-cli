@@ -470,3 +470,31 @@ class TestCurlRendering:
             self._prep("https://console.vast.ai/api/v0/instances/", "PUT", {"label": "x"})
         )
         assert all(line.endswith("\\") for line in out.splitlines()[:-1])
+
+
+@pytest.mark.asyncio
+async def test_async_dns_resolves_localhost_over_ipv4():
+    import asyncio
+    import socket
+    from aiohttp import AsyncResolver, ClientSession, TCPConnector
+
+    async def respond(reader, writer):
+        try:
+            await reader.readuntil(b"\r\n\r\n")
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+            await writer.drain()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    server = await asyncio.start_server(respond, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    resolver = AsyncResolver()
+    try:
+        async with server:
+            connector = TCPConnector(resolver=resolver, family=socket.AF_INET)
+            async with ClientSession(connector=connector) as client:
+                async with client.get(f"http://localhost:{port}/", timeout=5) as response:
+                    assert await response.text() == "ok"
+    finally:
+        await resolver.close()

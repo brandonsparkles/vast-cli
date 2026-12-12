@@ -5,160 +5,21 @@
 # Currently only makes invoices.
 import datetime
 import math
-import os
 from decimal import ROUND_FLOOR, Decimal
 
-import PIL.Image
+from io import BytesIO
+from pathlib import Path
 
 try:
-    from borb.pdf.canvas.color.color import HexColor, X11Color
-    from borb.pdf.canvas.layout.image.image import Image
-    from borb.pdf.canvas.layout.layout_element import Alignment
-    from borb.pdf.canvas.layout.page_layout.multi_column_layout import MultiColumnLayout
-    from borb.pdf.canvas.layout.page_layout.page_layout import PageLayout
-    from borb.pdf.canvas.layout.table.fixed_column_width_table import (
-        FixedColumnWidthTable,
-    )
-    from borb.pdf.canvas.layout.table.flexible_column_width_table import (
-        FlexibleColumnWidthTable,
-    )
-    from borb.pdf.canvas.layout.table.table import Table, TableCell
-    from borb.pdf.canvas.layout.text.paragraph import Paragraph
-    from borb.pdf.document.document import Document
-    from borb.pdf.page.page import Page
-    from borb.pdf.pdf import PDF
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen.canvas import Canvas
 except ImportError as error:
     raise ImportError(
-        "Vast PDF support requires compatible borb 2.1.x dependencies"
+        "Vast PDF support requires compatible reportlab dependencies"
     ) from error
 
-## Globals
-num_rows_first_page: int = 18
-num_rows_subsequents_pages: int = 30
-invoice_total: float = 0
-now = datetime.date.today()
-invoice_number: int = now.year * 12 + now.month - 1
-page_count: int = 0
-no_table_borders = False
-no_table_borders = True
-
-
-# def Paragraph_wr(text: str, *args, **kwargs):
-#     """This is just a wrapper for the Paragraph function that prevents the text from being the null string "".
-#
-#      :param str text: The text to be checked for null.
-#      """
-#     if text == "":
-#         text = " "
-#     return Paragraph(text, *args, **kwargs)
-
-
-def build_2nd_block_table() -> FixedColumnWidthTable:
-    """
-    This function creates a Table containing invoice information.
-    This information spans the page and is the second large block of
-    text on the page.
-
-    :rtype FixedColumnWidthTable: a Table containing information such as the company address, payment terms, date, and sum of charge_fields/payments.
-    """
-    table = FixedColumnWidthTable(number_of_rows=3, number_of_columns=3)
-
-    table.add(Paragraph("Vast.ai Inc."))
-    table.add(
-        Paragraph("Date", font="Helvetica-Bold", horizontal_alignment=Alignment.RIGHT)
-    )
-    table.add(
-        Paragraph(
-            f"{now.day}/{now.month}/{now.year}", horizontal_alignment=Alignment.RIGHT
-        )
-    )
-
-    table.add(Paragraph("100 Van Ness Ave."))
-    table.add(
-        Paragraph(
-            "Payment Terms:",
-            font="Helvetica-Bold",
-            horizontal_alignment=Alignment.RIGHT,
-        )
-    )
-    table.add(Paragraph("Charged - Do Not Pay", horizontal_alignment=Alignment.RIGHT))
-
-    table.add(Paragraph("San Francisco CA 94102"))
-
-    table.add(
-        Paragraph(
-            "Total",
-            font="Helvetica-Bold",
-            font_size=Decimal(20),
-            horizontal_alignment=Alignment.RIGHT,
-        )
-    )
-    table.add(
-        Paragraph(
-            format_float_val_as_currency(invoice_total),
-            font="Helvetica-Bold",
-            font_size=Decimal(20),
-            horizontal_alignment=Alignment.RIGHT,
-        )
-    )
-
-    table.set_padding_on_all_cells(Decimal(2), Decimal(2), Decimal(2), Decimal(2))
-    if no_table_borders:
-        table.no_borders()
-    return table
-
-
-def blank_row(table: Table, col_num: int, row_num: int = 1) -> None:
-    """Just a set of blank rows to act as filler.
-
-    :param table: The table we want to modify
-    :param int col_num: How many columns in the table?
-    :param int row_num: How many blank rows do we need?
-    :rtype None:
-    """
-    for j in range(row_num):
-        for i in range(col_num):
-            table.add(Paragraph(" "))
-
-
-def field_and_filler(user_blob: dict, table: Table, fieldname: str) -> None:
-    """Adds a field to the table along with a filler cell to span the table.
-
-    :param str fieldname:
-    :param Dict user_blob: A dict containing the user's info.
-    :param Table table: The table to be modified.
-    :rtype None:
-    """
-    table.add(Paragraph(str(user_blob[fieldname])))
-    # table.add(Paragraph(" "))
-
-
-def build_billto_table(user_blob: dict) -> FixedColumnWidthTable:
-    """
-    This function builds a Table containing billing and shipping information
-    It spans the page using a single wide column.
-
-    :param Dict user_blob: A dict containing the user's info.
-    :rtype Table:    a Table containing shipping and billing information
-    """
-    table = FixedColumnWidthTable(number_of_rows=5, number_of_columns=1)
-    table.add(Paragraph("BILL TO", font="Helvetica-Bold"))
-    # table.add(Paragraph(" ", font="Helvetica-Bold"))
-
-    field_ids = ["fullname", "billaddress_line1", "billaddress_line2"]
-    for fieldname in field_ids:
-        field_and_filler(user_blob, table, fieldname)
-
-    table.add(
-        Paragraph(f"{user_blob['billaddress_city']}, {user_blob['billaddress_zip']}")
-    )  # BILLING
-    # table.add(Paragraph(" "))  # SHIPPING
-    # table.add(Paragraph(" "))  # BILLING
-    # table.add(Paragraph(" "))  # SHIPPING
-    table.set_padding_on_all_cells(Decimal(2), Decimal(2), Decimal(2), Decimal(2))
-    if no_table_borders:
-        table.no_borders()
-    return table
+num_rows_first_page = 18
+num_rows_subsequents_pages = 30
 
 
 class Charge:
@@ -215,138 +76,6 @@ def format_float_val_as_currency(v) -> str:
         return f"${abs(v):.2f}"
 
 
-def build_charge_table(
-    charges: list[Charge], page_number: int
-) -> FlexibleColumnWidthTable:
-    """
-    This function builds a Table containing itemized billing information
-
-    :param  typing.List[Charge] charges: the rows on the invoice
-    :param  int page_number: Current page number.
-    :rtype  FlexibleColumnWidthTable: Borb Table containing the information.
-    """
-    num_rows = len(charges)
-    table = FlexibleColumnWidthTable(number_of_rows=(num_rows + 3), number_of_columns=4)
-    table_header_padding_top = 4
-    table_header_padding_bottom = 5
-    table_header_padding_left = 3
-    table_header_padding_right = 3
-    item_font_size = Decimal(11)
-
-    for h in ["Item", "Quantity", "Rate", "Amount"]:
-        table.add(
-            TableCell(
-                Paragraph(
-                    h,
-                    font_color=X11Color("White"),
-                    padding_top=Decimal(table_header_padding_top),
-                    padding_bottom=Decimal(table_header_padding_bottom),
-                    padding_left=Decimal(table_header_padding_left),
-                    padding_right=Decimal(table_header_padding_right),
-                    vertical_alignment=Alignment.TOP,
-                ),
-                background_color=HexColor("0b3954"),
-            )
-        )
-
-    odd_color = HexColor("BBBBBB")
-    even_color = HexColor("FFFFFF")
-    for row_number, item in enumerate(charges):
-        c = even_color if row_number % 2 == 0 else odd_color
-        table.add(
-            TableCell(
-                Paragraph(item.name, font="Helvetica-Bold", font_size=item_font_size),
-                background_color=c,
-            )
-        )
-        if item.type == "payment":
-            table.add(
-                TableCell(
-                    Paragraph(
-                        " ",
-                        horizontal_alignment=Alignment.RIGHT,
-                        font_size=item_font_size,
-                    ),
-                    background_color=c,
-                )
-            )
-            table.add(
-                TableCell(
-                    Paragraph(
-                        " ",
-                        horizontal_alignment=Alignment.RIGHT,
-                        font_size=item_font_size,
-                    ),
-                    background_color=c,
-                )
-            )
-        else:
-            table.add(
-                TableCell(
-                    Paragraph(
-                        f"     {item.quantity:10.2f}",
-                        horizontal_alignment=Alignment.RIGHT,
-                        font_size=item_font_size,
-                    ),
-                    background_color=c,
-                )
-            )
-            table.add(
-                TableCell(
-                    Paragraph(
-                        format_float_val_as_currency(item.rate),
-                        horizontal_alignment=Alignment.RIGHT,
-                        font_size=item_font_size,
-                    ),
-                    background_color=c,
-                )
-            )
-        table.add(
-            TableCell(
-                Paragraph(
-                    format_float_val_as_currency(item.amount),
-                    horizontal_alignment=Alignment.RIGHT,
-                    font_size=item_font_size,
-                ),
-                background_color=c,
-            )
-        )
-
-    if page_number == page_count:
-        table.add(
-            TableCell(
-                Paragraph(
-                    " ", font="Helvetica-Bold", horizontal_alignment=Alignment.RIGHT
-                ),
-                column_span=3,
-            )
-        )
-        table.add(TableCell(Paragraph(" ", horizontal_alignment=Alignment.RIGHT)))
-
-        table.add(
-            TableCell(
-                Paragraph(
-                    "Total", font="Helvetica-Bold", horizontal_alignment=Alignment.RIGHT
-                ),
-                column_span=3,
-            )
-        )
-        table.add(
-            TableCell(
-                Paragraph(
-                    format_float_val_as_currency(invoice_total),
-                    horizontal_alignment=Alignment.RIGHT,
-                )
-            )
-        )
-    else:
-        blank_row(table, 4, 2)
-    table.set_padding_on_all_cells(Decimal(2), Decimal(5), Decimal(2), Decimal(5))
-    if no_table_borders:
-        table.no_borders()
-    return table
-
-
 def product_row(charge_fields) -> Charge:
     """Makes a single row with charge information in it.
 
@@ -394,24 +123,6 @@ def product_rows(rows_invoice) -> list[Charge]:
     return [product_row(charges) for charges in rows_invoice]
 
 
-def build_invoice_charges_table(
-    rows_invoice: list[dict], charges_per_page: int, page_number: int
-) -> FlexibleColumnWidthTable:
-    """
-    This function creates a page of invoice charge_fields and depletes the list of charge_fields by the number it
-    prints out. Essentially a pop function that removes multiple items at once.
-
-    :param int page_number:
-    :param typing.List[typing.Dict] rows_invoice: List of rows in the invoice
-    :param int charges_per_page: How many rows of charge_fields we put on this page.
-    :rtype FlexibleColumnWidthTable:
-    """
-    rows_invoice_chunk = rows_invoice[0:charges_per_page]
-    # sums = {"amount": compute_column_sum(rows_invoice, "amount", True)}
-    del rows_invoice[0:charges_per_page]
-    return build_charge_table(product_rows(rows_invoice_chunk), page_number)
-
-
 def compute_column_sum(
     rows_invoice: list[dict], column_name: str, values_are_negative: bool = False
 ) -> float:
@@ -432,117 +143,6 @@ def compute_column_sum(
     return float(total.quantize(Decimal("0.01"), rounding=ROUND_FLOOR))
 
 
-def generate_invoice_page(
-    user_blob: dict,
-    rows_invoice: list[dict],
-    page_number: int,
-    date_header_text: str = "",
-) -> Page:
-    """Makes a single page of the invoice.
-
-    :param str date_header_text:
-    :param Dict user_blob: Dict of info about the user
-    :param typing.List[typing.Dict] rows_invoice: List of rows in the invoice
-    :param int page_number: The page number for this page.
-    :rtype Page:
-    """
-    if page_number == 1:
-        rows_per_page = num_rows_first_page
-    else:
-        rows_per_page = num_rows_subsequents_pages
-
-    page: Page = Page()
-
-    # set PageLayout
-    width = page.get_page_info().get_width()
-    height = page.get_page_info().get_height()
-    # Borb 2 exposes custom margins through its public multi-column layout.
-    page_layout: PageLayout = MultiColumnLayout(
-        page=page,
-        column_widths=[width * Decimal("0.8")],
-        inter_column_margins=[],
-        margin_left=width * Decimal("0.1"),
-        margin_right=width * Decimal("0.1"),
-        margin_top=height * Decimal("0.02"),
-        margin_bottom=height * Decimal("0.02"),
-    )
-    table_logo_and_invoice_num = build_logo_and_invoice_num_table(page_number)
-    page_layout.add(table_logo_and_invoice_num)
-    page_layout.add(Paragraph(" "))
-
-    if page_number == 1:
-        # Invoice information table
-        page_layout.add(build_2nd_block_table())
-        # Empty paragraph for spacing
-        page_layout.add(Paragraph(" "))
-        # Billing and shipping information table
-        page_layout.add(build_billto_table(user_blob))
-        page_layout.add(Paragraph(date_header_text + " "))
-
-    if len(rows_invoice) == 0:
-        # If we don't handle this case the client crashes with no output.
-        page_layout.add(Paragraph("NO DATA"))
-    else:
-        table_invoice_rows = build_invoice_charges_table(
-            rows_invoice, rows_per_page, page_number
-        )
-        page_layout.add(table_invoice_rows)
-    return page
-
-
-def build_logo_and_invoice_num_table(page_number) -> FlexibleColumnWidthTable:
-    """Keep the logo beside invoice metadata without spanning table rows."""
-    if page_number == 1:
-        number_size, title_size = Decimal(20), Decimal(50)
-        logo_name, width, height = "vast.ai-logo.png", 72, 105
-    else:
-        number_size, title_size = Decimal(14), Decimal(20)
-        logo_name, width, height = "vast.ai-logo-50pct.png", 36, 53
-
-    metadata = FlexibleColumnWidthTable(number_of_rows=2, number_of_columns=2)
-    metadata.add(
-        Paragraph(
-            f"Page {page_number} of {page_count}",
-            font="Helvetica",
-            horizontal_alignment=Alignment.RIGHT,
-        )
-    )
-    metadata.add(
-        Paragraph(
-            "Invoice",
-            font="Helvetica",
-            font_size=title_size,
-            horizontal_alignment=Alignment.RIGHT,
-        )
-    )
-    metadata.add(Paragraph(" "))
-    metadata.add(
-        Paragraph(
-            f"# {invoice_number}",
-            font="Helvetica",
-            font_size=number_size,
-            horizontal_alignment=Alignment.RIGHT,
-        )
-    )
-    metadata.set_padding_on_all_cells(Decimal(2), Decimal(6), Decimal(2), Decimal(6))
-    if no_table_borders:
-        metadata.no_borders()
-
-    # Invoices have white pages. Composite the transparent logo once so Borb's
-    # PDF writer can use its RGB path without Pillow's deprecated RGBA getdata.
-    with PIL.Image.open(
-        os.path.join(os.path.dirname(__file__), logo_name)
-    ) as source_logo:
-        logo = PIL.Image.new("RGB", source_logo.size, "white")
-        logo.paste(source_logo, mask=source_logo.getchannel("A"))
-    header = FlexibleColumnWidthTable(number_of_rows=1, number_of_columns=2)
-    header.add(Image(logo, width=Decimal(width), height=Decimal(height)))
-    header.add(metadata)
-    if no_table_borders:
-        header.no_borders()
-    return header
-
-
 def compute_pages_needed(rows_invoice: list[dict]) -> int:
     """Function to work out how many pages we need so that the page_count can be filled in at the top of every page.
 
@@ -558,44 +158,120 @@ def compute_pages_needed(rows_invoice: list[dict]) -> int:
 def generate_invoice(
     user_blob: dict, rows_invoice: list[dict], filter_data: dict
 ) -> None:
-    """
-    This is the main function in this library. It calls everything else and makes the invoice page by page. The
-    resulting invoice is written as a single PDF file.
+    """Render once so the preview and the requested invoice are identical."""
+    data = BytesIO()
+    pdf = Canvas(data, pagesize=A4)
+    pdf.setTitle("Vast.ai Invoice")
+    width, height = A4
+    left, right = 42, width - 42
+    date = datetime.date.today()
+    total = format_float_val_as_currency(compute_column_sum(rows_invoice, "amount"))
+    pages = compute_pages_needed(rows_invoice)
+    start = 0
 
-    :param filter_data: Parameters for client side filter.
-    :param user_blob: info about the user
-    :param typing.List[typing.Dict] rows_invoice: The list of dicts we use elsewhere.
-    :rtype None:
-    """
+    def label(x, y, text, space, size=10, bold=False, align_right=False):
+        font = "Helvetica-Bold" if bold else "Helvetica"
+        text = " ".join(str(text).splitlines())
+        length = pdf.stringWidth(text, font, size)
+        if length > space:
+            size *= space / length
+        pdf.setFont(font, size)
+        draw = pdf.drawRightString if align_right else pdf.drawString
+        draw(x, y, text)
 
-    pdf: Document = Document()
-    global page_count
-    page_count = compute_pages_needed(rows_invoice)
-    global invoice_total
-    invoice_total = compute_column_sum(rows_invoice, "amount")
-    page_number = 1
-
-    if len(rows_invoice) == 0:
-        page = generate_invoice_page(
-            user_blob, rows_invoice, page_number, filter_data["header_text"]
+    for page in range(1, pages + 1):
+        first = page == 1
+        logo = "vast.ai-logo.png" if first else "vast.ai-logo-50pct.png"
+        logo_height = 105 if first else 53
+        pdf.drawImage(
+            str(Path(__file__).with_name(logo)),
+            left,
+            height - 24 - logo_height,
+            width=72 if first else 36,
+            height=logo_height,
+            mask="auto",
         )
-        print("Adding Empty page ", str(page_number))
-        pdf.add_page(page)
-    else:
-        while len(rows_invoice) > 0:
-            page = generate_invoice_page(
-                user_blob, rows_invoice, page_number, filter_data["header_text"]
+        label(right, height - 58, "Invoice", 190, 36 if first else 22, True, True)
+        label(
+            right,
+            height - 79,
+            f"# {date.year * 12 + date.month - 1}",
+            150,
+            13,
+            False,
+            True,
+        )
+        label(left + 105, height - 48, f"Page {page} of {pages}", 120)
+        y = height - 110
+        if first:
+            y = height - 154
+            for address, key, value in [
+                ("Vast.ai Inc.", "Date", f"{date.day}/{date.month}/{date.year}"),
+                ("100 Van Ness Ave.", "Payment Terms:", "Charged - Do Not Pay"),
+                ("San Francisco CA 94102", "Total", total),
+            ]:
+                label(left, y, address, 185)
+                label(right - 162, y, key, 130, 11, True, True)
+                label(right, y, value, 155, 12, key == "Total", True)
+                y -= 18
+            y -= 12
+            label(left, y, "BILL TO", 120, 10, True)
+            for line in [
+                user_blob["fullname"],
+                user_blob["billaddress_line1"],
+                user_blob["billaddress_line2"],
+                f"{user_blob['billaddress_city']}, {user_blob['billaddress_zip']}",
+            ]:
+                y -= 15
+                label(left, y, line, right - left)
+            y -= 26
+            label(left, y, filter_data["header_text"], right - left, 11, True)
+            y -= 32
+        if not rows_invoice:
+            label(left, y, "NO DATA", 160, 12, True)
+        else:
+            stop = start + (
+                num_rows_first_page if first else num_rows_subsequents_pages
             )
-            print("Adding page ", str(page_number))
-            pdf.add_page(page)
-            page_number += 1
-
-    # We write out the latest PDF so that we can watch the file change with `evince` or similar viewer even though
-    # parameters may differ from run to run.
-    with open("latest-invoice.pdf", "wb") as debug_file_handle:
-        PDF.dumps(debug_file_handle, pdf)
-    debug_file_handle.close()
-
-    with open(filter_data["pdf_filename"], "wb") as users_file_handle:
-        PDF.dumps(users_file_handle, pdf)
-    users_file_handle.close()
+            charges = product_rows(rows_invoice[start:stop])
+            start = stop
+            for i, charge in enumerate([None, *charges]):
+                pdf.setFillColorRGB(
+                    *(
+                        (0.04, 0.22, 0.33)
+                        if i == 0
+                        else (0.93, 0.95, 0.97)
+                        if i % 2
+                        else (1, 1, 1)
+                    )
+                )
+                pdf.rect(left, y - 6, right - left, 20, fill=1, stroke=0)
+                pdf.setFillGray(0 if i else 1)
+                if charge is None:
+                    cells = ("Item", "Quantity", "Rate", "Amount")
+                else:
+                    payment = charge.type == "payment"
+                    cells = (
+                        charge.name,
+                        "" if payment else f"{charge.quantity:.2f}",
+                        "" if payment else format_float_val_as_currency(charge.rate),
+                        format_float_val_as_currency(charge.amount),
+                    )
+                for j, (x, space) in enumerate(
+                    [
+                        (left + 5, right - left - 236),
+                        (right - 164, 60),
+                        (right - 87, 72),
+                        (right - 5, 77),
+                    ]
+                ):
+                    label(x, y, cells[j], space, 10, i == 0, j > 0)
+                y -= 20
+            if page == pages:
+                label(right - 140, y - 10, "Total", 100, 12, True, True)
+                label(right, y - 10, total, 135, 12, True, True)
+        pdf.showPage()
+    pdf.save()
+    payload = data.getvalue()
+    Path("latest-invoice.pdf").write_bytes(payload)
+    Path(filter_data["pdf_filename"]).write_bytes(payload)

@@ -31,21 +31,21 @@ dependencies = [
   "urllib3>=2.7.0,<3.0",
   "pyparsing>=3.1,<4.0",
   "aiohttp>=3.14.0",
-  "aiodns>=3.6.0",
-  "pycares==4.11.0",
+  "aiodns>=4.0.4,<5",
+  "pycares>=5.2.1,<6",
   "anyio~=4.4",
   "psutil~=7.0",
-  "pycryptodome~=3.20",
+  "pycryptodome~=4.7",
   "argcomplete>=2.0",
   "curlify>=2.2",
   "rich>=13.0",
-  "cryptography>=50.0.0,<51.0.0",
+  "cryptography>=51.0.1,<52",
   "pillow>=13.0.0,<14.0.0",
   "typing-extensions>=4.6.0"
 ]
 
 [project.optional-dependencies]
-pdf = ["borb~=2.1.25"]
+pdf = ["reportlab>=4.4.10,<5"]
 
 [tool.poetry]
 packages = [
@@ -65,7 +65,7 @@ Upstream = "https://github.com/vast-ai/vast-cli"
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0.3"
 pytest-mock = "^3.12"
-pypdf = ">=6,<7"
+pypdf = ">=7.3.1,<8"
 pytest-asyncio = "^1.0.0"
 pytest-cov = "^6.0.0"
 pyOpenSSL = ">=23.0"
