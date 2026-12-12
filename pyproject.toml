@@ -37,7 +37,6 @@ dependencies = [
   "psutil~=7.0",
   "pycryptodome~=4.7",
   "argcomplete>=2.0",
-  "curlify>=2.2",
   "rich>=13.0",
   "cryptography>=51.0.1,<52",
   "pillow>=13.0.0,<14.0.0",
@@ -67,7 +66,7 @@ pytest = "^9.0.3"
 pytest-mock = "^3.12"
 pypdf = ">=7.3.1,<8"
 pytest-asyncio = "^1.0.0"
-pytest-cov = "^6.0.0"
+pytest-cov = "^7.0.0"
 pyOpenSSL = ">=23.0"
 
 [tool.pytest.ini_options]

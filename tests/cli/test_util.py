@@ -232,6 +232,12 @@ class TestConvertDatesToTimestamps:
         finally:
             _time.tzset()
 
+    def test_invalid_start_keeps_default_day_window(self, monkeypatch, capsys):
+        from vastai.cli.util import convert_dates_to_timestamps
+        monkeypatch.setattr("vastai.cli.util.time.time", lambda: 1705363200.0)
+        assert convert_dates_to_timestamps(self._args(start="invalid")) == (1705276800.0, 1705363200.0)
+        assert "Invalid start date" in capsys.readouterr().out
+
     def test_aware_input_keeps_its_offset(self):
         from vastai.cli.util import convert_dates_to_timestamps
         # 2024-01-15 00:00 -05:00 = 2024-01-15 05:00 UTC

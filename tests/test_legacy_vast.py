@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import shlex
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -114,3 +115,19 @@ def test_http_request_waits_retry_after_on_429(legacy_vast):
 
     assert result is ok
     sleep.assert_called_once_with(2.0)
+
+
+@pytest.mark.parametrize("verb, payload", [("GET", None), ("POST", {"label": "team's test & demo"})])
+def test_curl_preview_quotes_arguments_without_session_headers(legacy_vast, capsys, verb, payload):
+    args = SimpleNamespace(api_key="preview-secret", retry=1, explain=False, curl=True)
+    legacy_vast.ARGS = args
+    url = "https://example.test/api/v0/instances"
+    with patch.object(legacy_vast.requests.Session, "send") as send, pytest.raises(SystemExit) as stopped:
+        legacy_vast.http_request(verb, args, url, json_data=payload)
+    assert stopped.value.code == 0
+    send.assert_not_called()
+    command = shlex.split(capsys.readouterr().out)
+    expected = ["curl", "-X", verb]
+    if payload:
+        expected.extend(["-H", "Content-Type: application/json", "--data-raw", json.dumps(payload)])
+    assert command == [*expected, url]

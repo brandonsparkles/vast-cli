@@ -51,13 +51,22 @@ from pathlib import Path
 import subprocess
 import sys
 import zipfile
+import tomllib
 
 repo, wheel, artifacts = map(Path, sys.argv[1:4])
 source_state = sys.argv[4]
 with zipfile.ZipFile(wheel) as archive:
     metadata = next(name for name in archive.namelist() if name.endswith('.dist-info/WHEEL'))
     generator = archive.read(metadata).decode()
+test_lock = (repo / "tests/poetry.lock").read_bytes()
+constraints = []
+for package in tomllib.loads(test_lock.decode())["package"]:
+    marker = package.get("markers", "")
+    line = f"{package['name']}=={package['version']}"
+    constraints.append(line + (f" ; {marker}" if marker else ""))
+(artifacts / "test-constraints.txt").write_text("\n".join(sorted(constraints)) + "\n")
 receipt = {
+    "test_lock_sha256": hashlib.sha256(test_lock).hexdigest(),
     "source_head": subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip(),
     "source_status": source_state,
     "source_diff_sha256": hashlib.sha256(subprocess.check_output(['git', '-C', str(repo), 'diff', 'HEAD'])).hexdigest(),
@@ -90,6 +99,7 @@ def pytest_collection_finish(session):
         f'{len(session.items)}\n')
 PY
 test_command=(uvx --python "${SPARKLES_QUALIFICATION_PYTHON:-/usr/bin/python3.12}"
+    --constraints "$artifacts/test-constraints.txt" \
     --with "${wheel}[pdf]" --with 'pypdf>=7.3.1,<8' --with pytest-mock --with pytest-asyncio
     --with pytest-cov --with pyOpenSSL --from pytest pytest)
 # Collection must come from the command line and the tracked tree only: an inherited PYTEST_PLUGINS module could
@@ -141,6 +151,24 @@ PY
         echo "tests.xml reports $junit_tests tests but $collected were collected; the run was narrowed" >&2
         exit 2
     fi
+    python3 - "$artifacts" <<'PY'
+import json
+from pathlib import Path
+import re
+import sys
+
+folder = Path(sys.argv[1])
+def normalize(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+expected = {tuple(line.split(" ; ")[0].split("==", 1))
+            for line in (folder / "test-constraints.txt").read_text().splitlines()}
+expected = {(normalize(name), version) for name, version in expected}
+installed = {(normalize(item["name"]), item["version"])
+             for item in json.loads((folder / "test-receipt.json").read_text())["packages"]}
+if not installed or installed - expected:
+    raise SystemExit(f"Installed test packages outside tests/poetry.lock: {sorted(installed - expected)}")
+PY
     tail -n 4 "$artifacts/tests.log"
     echo "Tests: $junit_tests executed, $collected collected"
     echo "Qualification passed: $artifacts"

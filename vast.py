@@ -28,6 +28,7 @@ import atexit
 from contextlib import redirect_stdout, redirect_stderr
 from io import StringIO
 import shutil
+import shlex
 import logging
 import textwrap
 from pathlib import Path
@@ -47,11 +48,6 @@ try:
     TABCOMPLETE = True
 except:
     # No tab-completion for you
-    pass
-
-try:
-    import curlify
-except ImportError:
     pass
 
 try:
@@ -421,13 +417,13 @@ def http_request(verb, args, req_url, headers: dict[str, str] | None = None, jso
             print(f"Body: {json.dumps(json_data, indent=1)}" + "\n" + "_"*100 + "\n")
         
         if ARGS.curl:
-            as_curl = curlify.to_curl(prep)
-            simple = re.sub(r" -H '[^']*'", '', as_curl)
-            parts = re.split(r'(?=\s+-\S+)', simple)
-            pp = parts[-1].split("'")
-            pp[-3] += "\n "
-            parts = [*parts[:-1], *[x.rstrip() for x in "'".join(pp).split("\n")]]
-            print("\n" + ' \\\n  '.join(parts).strip() + "\n")
+            # Standalone compatibility script. Never include session headers in a preview.
+            command = ["curl", "-X", prep.method]
+            if prep.body:
+                body = prep.body.decode("utf-8") if isinstance(prep.body, bytes) else prep.body
+                command.extend(["-H", "Content-Type: application/json", "--data-raw", body])
+            command.append(prep.url)
+            print(shlex.join(command))
             sys.exit(0)
         else:
             r = session.send(prep)
