@@ -5,7 +5,7 @@ from vastai.api import deployments as deployments_api
 from vastai.cli.display import deindent, display_table
 from vastai.cli.parser import argument
 from vastai.cli.utils import get_client
-from vastai.cli.utils import get_parser as _get_parser  # noqa: F401
+from vastai.cli.utils import get_parser as _get_parser
 
 parser = _get_parser()
 
