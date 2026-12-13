@@ -131,3 +131,23 @@ def test_curl_preview_quotes_arguments_without_session_headers(legacy_vast, caps
     if payload:
         expected.extend(["-H", "Content-Type: application/json", "--data-raw", json.dumps(payload)])
     assert command == [*expected, url]
+
+
+@pytest.mark.parametrize("curl", [False, True])
+def test_explain_never_prints_the_bearer_credential(legacy_vast, capsys, curl):
+    # spk-c7b8141775dd: --explain printed the Authorization header, with or without --curl.
+    args = SimpleNamespace(api_key="synthetic-secret-key", retry=1, explain=True, curl=curl)
+    legacy_vast.ARGS = args
+    url = "https://example.test/api/v0/instances"
+    ok = SimpleNamespace(status_code=200)
+    with patch.object(legacy_vast.requests.Session, "send", return_value=ok) as send:
+        if curl:
+            with pytest.raises(SystemExit):
+                legacy_vast.http_request("GET", args, url)
+        else:
+            assert legacy_vast.http_request("GET", args, url) is ok
+            # The redaction is display-only: the request that is sent still authenticates.
+            assert send.call_args.args[0].headers["Authorization"] == "Bearer synthetic-secret-key"
+    output = capsys.readouterr().out
+    assert "synthetic-secret-key" not in output
+    assert '"Authorization": "<redacted>"' in output

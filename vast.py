@@ -401,6 +401,11 @@ def retry_delay(r, backoff):
         return backoff
     return wait if wait <= 60 else None
 
+def redact_headers(headers: dict[str, str]) -> dict[str, str]:
+    """Copy of headers that is safe to print: credential-bearing values are replaced (spk-c7b8141775dd)."""
+    secret = re.compile(r"auth|cookie|token|secret|api[-_]?key", re.IGNORECASE)
+    return {name: "<redacted>" if secret.search(str(name)) else value for name, value in headers.items()}
+
 def http_request(verb, args, req_url, headers: dict[str, str] | None = None, json_data = None):
     if not headers:
         headers = apiheaders(args)
@@ -413,7 +418,7 @@ def http_request(verb, args, req_url, headers: dict[str, str] | None = None, jso
         if args.explain:
             print(f"\n{INFO}  Prepared Request:")
             print(f"{prep.method} {prep.url}")
-            print(f"Headers: {json.dumps(headers, indent=1)}")
+            print(f"Headers: {json.dumps(redact_headers(headers), indent=1)}")
             print(f"Body: {json.dumps(json_data, indent=1)}" + "\n" + "_"*100 + "\n")
         
         if ARGS.curl:
