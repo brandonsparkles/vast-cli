@@ -7,6 +7,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from io import StringIO
 
+from vastai._request_preview import redact_preview_data
 from vastai.cli.parser import argument
 from vastai.cli.display import (
     display_table, invoice_fields, user_fields, ipaddr_fields,
@@ -319,7 +320,7 @@ def show__invoices(args):
         }
         if args.explain:
             print("request json: ")
-            print(req_json)
+            print(redact_preview_data(req_json))
         result2 = client.post("/contracts/fetch/", json_data=req_json)
         result2.raise_for_status()
         filtered_rows = result2.json()["contracts"]
@@ -627,10 +628,10 @@ def create__subaccount(args):
 
     if getattr(args, 'explain', False):
         print("Request JSON would be: ")
-        print({
+        print(redact_preview_data({
             "email": args.email, "username": args.username,
             "password": args.password, "host_only": host_only, "parent_id": "me",
-        })
+        }))
         return
 
     client = get_client(args)
@@ -700,7 +701,7 @@ def transfer__credit(args):
 
     if args.explain:
         print("request json: ")
-        print({"sender": "me", "recipient": recipient, "amount": amount})
+        print(redact_preview_data({"sender": "me", "recipient": recipient, "amount": amount}))
 
     client = get_client(args)
     try:

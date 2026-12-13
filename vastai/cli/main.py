@@ -150,7 +150,7 @@ def main():
     parser.add_argument("--explain", action="store_true", help="Output verbose explanation of mapping of CLI calls to HTTPS API endpoints")
     parser.add_argument("--raw", action="store_true", help="Output machine-readable json")
     parser.add_argument("--full", action="store_true", help="Print full results instead of paging with `less` for commands that support it")
-    parser.add_argument("--curl", action="store_true", help="Show a curl equivalency to the call")
+    parser.add_argument("--curl", action="store_true", help="Show a curl preview with credentials redacted")
     parser.add_argument("--api-key", help="API Key to use. defaults to using the one stored in {}".format(APIKEY_FILE), type=str, required=False, default=os.getenv("VAST_API_KEY", api_key_guard))
     parser.add_argument("--version", help="Show CLI version", action="version", version=VERSION)
     parser.add_argument("--no-color", action="store_true", help="Disable colored output for commands that support it")

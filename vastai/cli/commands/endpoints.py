@@ -3,6 +3,7 @@
 import json
 import argparse
 
+from vastai._request_preview import redact_preview_data
 from vastai.cli.parser import argument
 from vastai.cli.display import deindent
 from vastai.api import endpoints as endpoints_api
@@ -42,12 +43,12 @@ def create__endpoint(args):
     """Create a new endpoint group."""
     if args.explain:
         print("request json: ")
-        print({
+        print(redact_preview_data({
             "client_id": "me", "min_load": args.min_load, "min_cold_load": args.min_cold_load,
             "target_util": args.target_util, "cold_mult": args.cold_mult,
             "cold_workers": args.cold_workers, "max_workers": args.max_workers,
             "endpoint_name": args.endpoint_name, "autoscaler_instance": args.auto_instance,
-        })
+        }))
 
     client = get_client(args)
     result = endpoints_api.create_endpoint(
@@ -74,7 +75,7 @@ def show__endpoints(args):
     """Display user's current endpoint groups."""
     if args.explain:
         print("request json: ")
-        print({"client_id": "me", "api_key": args.api_key})
+        print(redact_preview_data({"client_id": "me", "api_key": args.api_key}))
 
     client = get_client(args)
     result = endpoints_api.show_endpoints(client)
@@ -140,7 +141,7 @@ def delete__endpoint(args):
     id = args.id
     if args.explain:
         print("request json: ")
-        print({"client_id": "me", "endptjob_id": args.id})
+        print(redact_preview_data({"client_id": "me", "endptjob_id": args.id}))
 
     client = get_client(args)
     result = endpoints_api.delete_endpoint(client, id=id)
@@ -233,7 +234,7 @@ def create__workergroup(args):
     """Create a new workergroup."""
     if args.explain:
         print("request json: ")
-        print({"template_hash": args.template_hash, "search_params": args.search_params})
+        print(redact_preview_data({"template_hash": args.template_hash, "search_params": args.search_params}))
 
     client = get_client(args)
     try:
@@ -260,7 +261,7 @@ def show__workergroups(args):
     """Display user's current workergroups."""
     if args.explain:
         print("request json: ")
-        print({"client_id": "me", "api_key": args.api_key})
+        print(redact_preview_data({"client_id": "me", "api_key": args.api_key}))
 
     client = get_client(args)
     result = endpoints_api.show_workergroups(client)
@@ -352,7 +353,7 @@ def delete__workergroup(args):
     id = args.id
     if args.explain:
         print("request json: ")
-        print({"client_id": "me", "autojob_id": args.id})
+        print(redact_preview_data({"client_id": "me", "autojob_id": args.id}))
 
     client = get_client(args)
     result = endpoints_api.delete_workergroup(client, id=id)

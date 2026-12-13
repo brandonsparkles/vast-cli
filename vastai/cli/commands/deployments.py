@@ -1,10 +1,11 @@
 """CLI commands for managing deployments."""
 
-from vastai.cli.parser import argument
-from vastai.cli.display import display_table, deindent
+from vastai._request_preview import redact_preview_data
 from vastai.api import deployments as deployments_api
-
-from vastai.cli.utils import get_parser as _get_parser, get_client  # noqa: F401
+from vastai.cli.display import deindent, display_table
+from vastai.cli.parser import argument
+from vastai.cli.utils import get_client
+from vastai.cli.utils import get_parser as _get_parser  # noqa: F401
 
 parser = _get_parser()
 
@@ -214,7 +215,7 @@ def delete__deployment(args):
             if args.tag is not None:
                 json_blob["tag"] = args.tag
             print("request json: ")
-            print(json_blob)
+            print(redact_preview_data(json_blob))
         rj = deployments_api.delete_deployment_by_name(client, name=args.name, tag=args.tag)
     else:
         print("Error: must specify either an id or --name")

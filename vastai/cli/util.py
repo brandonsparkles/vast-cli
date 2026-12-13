@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
+from vastai._request_preview import redact_preview_data
 # Re-export string_to_unix_epoch so CLI command modules can import from here
 from vastai.api.query import string_to_unix_epoch  # noqa: F401
 from vastai.utils import VERSION, parse_version, parse_env, smart_split  # noqa: F401
@@ -670,7 +671,7 @@ def add_scheduled_job(client, args, req_json, cli_command, api_endpoint, request
 
     if args.explain:
         print("request json: ")
-        print(request_body)
+        print(redact_preview_data(request_body))
 
     if response.status_code == 200:
         print(f"add_scheduled_job insert: success - Scheduling {frequency} job to {cli_command} from {args.start_date} UTC to {args.end_date} UTC")

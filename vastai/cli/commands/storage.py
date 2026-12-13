@@ -6,6 +6,7 @@ import time
 import subprocess
 from urllib.parse import quote, urlparse
 
+from vastai._request_preview import redact_preview_data
 from vastai.cli.parser import argument
 from vastai.cli.display import (
     display_table, vol_displayable_fields, nw_vol_displayable_fields,
@@ -87,7 +88,10 @@ def copy(args):
 
     if args.explain:
         print("request json: ")
-        print({"client_id": "me", "src_id": src_id, "dst_id": dst_id, "src_path": src_path, "dst_path": dst_path})
+        print(redact_preview_data({
+            "client_id": "me", "src_id": src_id, "dst_id": dst_id,
+            "src_path": src_path, "dst_path": dst_path,
+        }))
 
     rj = storage_api.copy(client, src_id=src_id, dst_id=dst_id, src_path=src_path, dst_path=dst_path)
 
@@ -261,7 +265,7 @@ def cloud__copy(args):
 
     if args.explain:
         print("request json: ")
-        print(req_json)
+        print(redact_preview_data(req_json))
 
     if args.schedule:
         validate_frequency_values(args.day, args.hour, args.schedule)
@@ -419,7 +423,7 @@ def search__volumes(args):
 
     if args.explain:
         print("request json: ")
-        print(query)
+        print(redact_preview_data(query))
 
     rows = offers_api.search_volumes(
         client, query=query, order=order,
@@ -513,7 +517,7 @@ def search__network_volumes(args):
 
     if args.explain:
         print("request json: ")
-        print(query)
+        print(redact_preview_data(query))
 
     rows = offers_api.search_network_volumes(
         client, query=query, order=order,
@@ -547,7 +551,7 @@ def create__volume(args):
     """Create a new volume from an offer ID."""
     if args.explain:
         print("request json: ")
-        print({"size": int(args.size), "id": int(args.id)})
+        print(redact_preview_data({"size": int(args.size), "id": int(args.id)}))
 
     client = get_client(args)
     result = storage_api.create_volume(client, id=args.id, size=args.size, name=args.name)
@@ -573,7 +577,7 @@ def create__network_volume(args):
     """Create a new network volume from an offer ID."""
     if args.explain:
         print("request json: ")
-        print({"size": int(args.size), "id": int(args.id)})
+        print(redact_preview_data({"size": int(args.size), "id": int(args.id)}))
 
     client = get_client(args)
     result = storage_api.create_network_volume(client, id=args.id, size=args.size, name=args.name)
@@ -617,7 +621,7 @@ def clone__volume(args):
     """Clone an existing volume."""
     if args.explain:
         print("request json: ")
-        print({"src_id": args.source, "dst_id": args.dest})
+        print(redact_preview_data({"src_id": args.source, "dst_id": args.dest}))
 
     client = get_client(args)
     result = storage_api.clone_volume(client, source=args.source, dest=args.dest,
@@ -781,7 +785,9 @@ def list__volume(args):
 
     if args.explain:
         print("request json: ")
-        print({"size": int(args.size), "machine": int(args.id), "price_disk": float(args.price_disk)})
+        print(redact_preview_data({
+            "size": int(args.size), "machine": int(args.id), "price_disk": float(args.price_disk),
+        }))
 
     client = get_client(args)
     result = storage_api.list_volume(client, id=args.id, size=int(args.size),
@@ -812,7 +818,9 @@ def list__volumes(args):
 
     if args.explain:
         print("request json: ")
-        print({"size": int(args.size), "machine": [int(id) for id in args.ids], "price_disk": float(args.price_disk)})
+        print(redact_preview_data({
+            "size": int(args.size), "machine": [int(id) for id in args.ids], "price_disk": float(args.price_disk),
+        }))
 
     client = get_client(args)
     result = storage_api.list_volumes(client, ids=args.ids, size=int(args.size),
@@ -839,7 +847,7 @@ def list__network_volume(args):
 
     if args.explain:
         print("request json: ")
-        print({"disk_id": args.disk_id, "price_disk": args.price_disk, "size": args.size})
+        print(redact_preview_data({"disk_id": args.disk_id, "price_disk": args.price_disk, "size": args.size}))
 
     client = get_client(args)
     result = storage_api.list_network_volume(client, disk_id=args.disk_id, price_disk=args.price_disk,
@@ -876,7 +884,7 @@ def unlist__network_volume(args):
     """Unlist a network volume offer."""
     if args.explain:
         print("request json: ")
-        print({"id": args.id})
+        print(redact_preview_data({"id": args.id}))
 
     client = get_client(args)
     result = storage_api.unlist_network_volume(client, id=args.id)

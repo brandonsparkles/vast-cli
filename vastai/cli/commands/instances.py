@@ -6,6 +6,7 @@ import time
 import argparse
 import subprocess
 
+from vastai._request_preview import redact_preview_data
 from vastai.cli.parser import argument, hidden_aliases, MyWideHelpFormatter
 from vastai.cli.util import (
     default_start_date, default_end_date,
@@ -107,7 +108,7 @@ def create_instance_impl(id, args):
 
     if args.explain:
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
 
     client = get_client(args)
     rj = instances_api.create_instance_from_payload(client, id, json_blob)
@@ -280,7 +281,7 @@ def start_instance_impl(id, args):
 
     if args.explain:
         print("request json: ")
-        print({"state": "running"})
+        print(redact_preview_data({"state": "running"}))
     if rj.get("success"):
         print("starting instance {id}.".format(**(locals())))
         return True
@@ -323,7 +324,7 @@ def stop_instance_impl(id, args):
 
     if args.explain:
         print("request json: ")
-        print({"state": "stopped"})
+        print(redact_preview_data({"state": "stopped"}))
     if rj.get("success"):
         print("stopping instance {id}.".format(**(locals())))
         return True
@@ -469,7 +470,7 @@ def label__instance(args):
     """Set a label on an instance."""
     if args.explain:
         print("request json: ")
-        print({"label": args.label})
+        print(redact_preview_data({"label": args.label}))
 
     client = get_client(args)
     rj = instances_api.label_instance(client, id=args.id, label=args.label)
@@ -489,7 +490,7 @@ def prepay__instance(args):
     """Prepay for an instance."""
     if args.explain:
         print("request json: ")
-        print({"amount": args.amount})
+        print(redact_preview_data({"amount": args.amount}))
 
     client = get_client(args)
     rj = instances_api.prepay_instance(client, id=args.id, amount=args.amount)
@@ -520,7 +521,7 @@ def change__bid(args):
     """Change the bid price for a spot instance."""
     if args.explain:
         print("request json: ")
-        print({"client_id": "me", "price": args.price})
+        print(redact_preview_data({"client_id": "me", "price": args.price}))
 
     client = get_client(args)
 

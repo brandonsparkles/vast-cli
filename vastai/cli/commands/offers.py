@@ -4,6 +4,7 @@ import json
 import sys
 import time
 
+from vastai._request_preview import redact_preview_data
 from vastai.cli.parser import argument, hidden_aliases
 from vastai.cli.display import display_table, displayable_fields, displayable_fields_reserved, benchmarks_displayable_fields, deindent
 from vastai.api import offers as offers_api
@@ -178,12 +179,12 @@ def search__offers(args):
         json_blob = {"select_cols": ['*'], "q": query}
         if args.explain:
             print("request json: ")
-            print(json_blob)
+            print(redact_preview_data(json_blob))
         r = client.put("/search/asks/", json_data=json_blob)
     else:
         if args.explain:
             print("request json: ")
-            print(json_blob)
+            print(redact_preview_data(json_blob))
         r = client.post("/bundles/", json_data=json_blob)
 
     r.raise_for_status()
@@ -509,7 +510,7 @@ def create__template(args):
 
     if args.explain:
         print("request json: ")
-        print({"name": args.name, "image": args.image, "extra_filters": extra_filters})
+        print(redact_preview_data({"name": args.name, "image": args.image, "extra_filters": extra_filters}))
 
     client = get_client(args)
     try:
@@ -571,7 +572,7 @@ def update__template(args):
     )
     if args.explain:
         print("request json: ")
-        print({"hash_id": args.HASH_ID, "name": args.name, "image": args.image})
+        print(redact_preview_data({"hash_id": args.HASH_ID, "name": args.name, "image": args.image}))
 
     client = get_client(args)
     try:
@@ -617,7 +618,7 @@ def delete__template(args):
 
     if args.explain:
         print("request json: ")
-        print({"hash_id": args.hash_id, "template_id": args.template_id})
+        print(redact_preview_data({"hash_id": args.hash_id, "template_id": args.template_id}))
 
     client = get_client(args)
     try:

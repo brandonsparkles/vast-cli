@@ -38,6 +38,26 @@ import importlib.metadata
 
 from copy import deepcopy
 
+try:
+    from vastai._request_preview import redact_preview_data, redact_preview_url
+except ImportError:
+    from urllib.parse import urlsplit
+
+    # A standalone copy can run without the package. Hide input values when
+    # its field-level redaction rules are unavailable.
+    def redact_preview_data(value):
+        if isinstance(value, dict):
+            return {name: "<redacted>" for name in value}
+        return None if value is None else "<redacted>"
+
+    def redact_preview_url(url):
+        try:
+            parts = urlsplit(url)
+        except ValueError:
+            return "<redacted>"
+        netloc = parts.netloc.rsplit("@", 1)[-1]
+        return parts._replace(netloc=netloc, query="", fragment="").geturl()
+
 PYPI_BASE_PATH = "https://pypi.org"
 # INFO - Change to False if you don't want to check for update each run.
 should_check_for_update = False
@@ -401,11 +421,6 @@ def retry_delay(r, backoff):
         return backoff
     return wait if wait <= 60 else None
 
-def redact_headers(headers: dict[str, str]) -> dict[str, str]:
-    """Copy of headers that is safe to print: credential-bearing values are replaced (spk-c7b8141775dd)."""
-    secret = re.compile(r"auth|cookie|token|secret|api[-_]?key", re.IGNORECASE)
-    return {name: "<redacted>" if secret.search(str(name)) else value for name, value in headers.items()}
-
 def http_request(verb, args, req_url, headers: dict[str, str] | None = None, json_data = None):
     if not headers:
         headers = apiheaders(args)
@@ -415,19 +430,21 @@ def http_request(verb, args, req_url, headers: dict[str, str] | None = None, jso
         req = requests.Request(method=verb, url=req_url, headers=headers, json=json_data)
         session = requests.Session()
         prep = session.prepare_request(req)
+        if args.explain or ARGS.curl:
+            preview_url = redact_preview_url(prep.url)
+            preview_data = redact_preview_data(json_data)
         if args.explain:
             print(f"\n{INFO}  Prepared Request:")
-            print(f"{prep.method} {prep.url}")
-            print(f"Headers: {json.dumps(redact_headers(headers), indent=1)}")
-            print(f"Body: {json.dumps(json_data, indent=1)}" + "\n" + "_"*100 + "\n")
+            print(f"{prep.method} {preview_url}")
+            print(f"Headers: {json.dumps(redact_preview_data(dict(headers)), indent=1)}")
+            print(f"Body: {json.dumps(preview_data, indent=1)}" + "\n" + "_"*100 + "\n")
         
         if ARGS.curl:
             # Standalone compatibility script. Never include session headers in a preview.
             command = ["curl", "-X", prep.method]
             if prep.body:
-                body = prep.body.decode("utf-8") if isinstance(prep.body, bytes) else prep.body
-                command.extend(["-H", "Content-Type: application/json", "--data-raw", body])
-            command.append(prep.url)
+                command.extend(["-H", "Content-Type: application/json", "--data-raw", json.dumps(preview_data)])
+            command.append(preview_url)
             print(shlex.join(command))
             sys.exit(0)
         else:
@@ -688,10 +705,10 @@ def apiurl(args: argparse.Namespace, subpath: str, query_args: Dict = None) -> s
 
     if (args.explain):
         print("query args:")
-        print(query_args)
+        print(redact_preview_data(query_args))
         print("")
-        print(f"base: {args.url + subpath + '?'} + query: ")
-        print(result)
+        print(f"base: {redact_preview_url(args.url + subpath + '?')} + query: ")
+        print(redact_preview_url(result))
         print("")
     return result
 
@@ -1590,7 +1607,7 @@ def change__bid(args: argparse.Namespace):
     json_blob = {"client_id": "me", "price": args.price,}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
 
     if (args.schedule):
         validate_frequency_values(args.day, args.hour, args.schedule)
@@ -1633,7 +1650,7 @@ def clone__volume(args: argparse.Namespace):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_post(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
     if args.raw:
@@ -1712,7 +1729,7 @@ def copy(args: argparse.Namespace):
     }
     if (args.explain):
         print("request json: ")
-        print(req_json)
+        print(redact_preview_data(req_json))
     if (src_id is None) or (dst_id is None):
         url = apiurl(args, f"/commands/rsync/")
     else:
@@ -1915,7 +1932,7 @@ def cloud__copy(args: argparse.Namespace):
 
     if (args.explain):
         print("request json: ")
-        print(req_json)
+        print(redact_preview_data(req_json))
 
     if (args.schedule):
         validate_frequency_values(args.day, args.hour, args.schedule)
@@ -2004,7 +2021,7 @@ def take__snapshot(args: argparse.Namespace):
     url = apiurl(args, f"/instances/take_snapshot/{instance_id}/")
     if args.explain:
         print("Request JSON:")
-        print(json.dumps(req_json, indent=2))
+        print(json.dumps(redact_preview_data(req_json), indent=2))
 
     # POST to the snapshot endpoint
     r = http_post(args, url, headers=headers, json=req_json)
@@ -2073,7 +2090,7 @@ def add_scheduled_job(args, req_json, cli_command, api_endpoint, request_method,
 
     if args.explain:
         print("request json: ")
-        print(request_body)
+        print(redact_preview_data(request_body))
 
         # Handle the response based on the status code
     if response.status_code == 200:
@@ -2154,7 +2171,7 @@ def create__cluster(args: argparse.Namespace):
     #TODO: this should happen at the decorator level for all CLI commands to reduce boilerplate
     if args.explain:
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
 
     req_url = apiurl(args, "/cluster/")
     r  = http_post(args, req_url, json=json_blob)
@@ -2369,7 +2386,7 @@ def create__workergroup(args):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_post(args, url, headers=headers,json=json_blob)
     r.raise_for_status()
     if 'application/json' in r.headers.get('Content-Type', ''):
@@ -2412,7 +2429,7 @@ def create__endpoint(args):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = requests.post(url, headers=headers,json=json_blob)
     r.raise_for_status()
     if 'application/json' in r.headers.get('Content-Type', ''):
@@ -2605,7 +2622,7 @@ def create__instance(args: argparse.Namespace):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
     if args.raw:
@@ -2649,7 +2666,7 @@ def create__subaccount(args):
     # Use --explain to print the request JSON and return early
     if getattr(args, 'explain', False):
         print("Request JSON would be: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
         return  # Prevents execution of the actual API call
 
     # API call execution continues here if --explain is not used
@@ -2800,7 +2817,7 @@ def create__template(args):
 
     if (args.explain):
         print("request json: ")
-        print(template)
+        print(redact_preview_data(template))
 
     r = http_post(args, url, headers=headers, json=template)
     r.raise_for_status()
@@ -2839,7 +2856,7 @@ def create__volume(args: argparse.Namespace):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
     if args.raw:
@@ -2873,7 +2890,7 @@ def create__network_volume(args: argparse.Namespace):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
     if args.raw:
@@ -2896,7 +2913,7 @@ def create__overlay(args: argparse.Namespace):
     }
 
     if args.explain:
-        print("request json:", json_blob)
+        print("request json:", redact_preview_data(json_blob))
 
     req_url = apiurl(args, "/overlay/")
     r = http_post(args, req_url, json=json_blob)
@@ -2955,7 +2972,7 @@ def delete__cluster(args: argparse.Namespace):
     }
 
     if args.explain:
-        print("request json:", json_blob)
+        print("request json:", redact_preview_data(json_blob))
 
     req_url = apiurl(args, "/cluster/")
     r = http_del(args, req_url, json=json_blob)
@@ -2982,7 +2999,7 @@ def delete__workergroup(args):
     json_blob = {"client_id": "me", "autojob_id": args.id}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_del(args, url, headers=headers,json=json_blob)
     r.raise_for_status()
     if 'application/json' in r.headers.get('Content-Type', ''):
@@ -3010,7 +3027,7 @@ def delete__endpoint(args):
     json_blob = {"client_id": "me", "endptjob_id": args.id}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_del(args, url, headers=headers,json=json_blob)
     r.raise_for_status()
     if 'application/json' in r.headers.get('Content-Type', ''):
@@ -3055,7 +3072,7 @@ def delete__deployment(args):
             json_blob["tag"] = args.tag
         if args.explain:
             print("request json: ")
-            print(json_blob)
+            print(redact_preview_data(json_blob))
         r = http_del(args, url, headers=headers, json=json_blob)
     else:
         print("Error: must specify either an id or --name")
@@ -3111,7 +3128,7 @@ def delete__overlay(args: argparse.Namespace):
         }
 
     if args.explain:
-        print("request json:", json_blob)
+        print("request json:", redact_preview_data(json_blob))
 
     req_url = apiurl(args, "/overlay/")
     r = http_del(args, req_url, json=json_blob)
@@ -3146,9 +3163,7 @@ def delete__template(args):
     
     if (args.explain):
         print("request json: ")
-        print(json_blob)
-        print(args)
-        print(url)
+        print(redact_preview_data(json_blob))
     r = http_del(args, url, headers=headers,json=json_blob)
     print(r)
     # r.raise_for_status()
@@ -3285,7 +3300,7 @@ def execute(args):
     json_blob={"command": args.COMMAND} 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob )
     r.raise_for_status()
 
@@ -3334,8 +3349,8 @@ def get__endpt_logs(args):
     json_blob = {"id": args.id, "api_key": args.api_key}
     if args.tail: json_blob["tail"] = args.tail
     if (args.explain):
-        print(f"{url} with request json: ")
-        print(json_blob)
+        print(f"{redact_preview_url(url)} with request json: ")
+        print(redact_preview_data(json_blob))
 
     r = http_post(args, url, headers=headers,json=json_blob)
     r.raise_for_status()
@@ -3376,8 +3391,8 @@ def get__wrkgrp_logs(args):
     json_blob = {"id": args.id, "api_key": args.api_key}
     if args.tail: json_blob["tail"] = args.tail
     if (args.explain):
-        print(f"{url} with request json: ")
-        print(json_blob)
+        print(f"{redact_preview_url(url)} with request json: ")
+        print(redact_preview_data(json_blob))
 
     r = http_post(args, url, headers=headers,json=json_blob)
     r.raise_for_status()
@@ -3433,7 +3448,7 @@ def join__cluster(args: argparse.Namespace):
     }
 
     if args.explain:
-        print("request json:", json_blob)
+        print("request json:", redact_preview_data(json_blob))
 
     req_url = apiurl(args, "/cluster/")
     r = http_put(args, req_url, json=json_blob)
@@ -3460,7 +3475,7 @@ def join__overlay(args: argparse.Namespace):
     }
 
     if args.explain:
-        print("request json:", json_blob)
+        print("request json:", redact_preview_data(json_blob))
 
     req_url = apiurl(args, "/overlay/")
     r = http_put(args, req_url, json=json_blob)
@@ -3489,7 +3504,7 @@ def label__instance(args):
     json_blob = { "label": args.label }
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
 
@@ -3698,7 +3713,7 @@ def launch__instance(args):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url, headers=headers, json=json_blob)
     try:
         r.raise_for_status()  # This will raise an exception for HTTP error codes
@@ -3737,7 +3752,7 @@ def logs(args):
         json_blob.update({'daemon_logs': 'true'})
     if args.explain:
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
 
     r = http_put(args, url, headers=headers, json=json_blob)
     r.raise_for_status()
@@ -3777,7 +3792,7 @@ def prepay__instance(args):
     json_blob = { "amount": args.amount }
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
 
@@ -3898,7 +3913,7 @@ def reports(args):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     
     r = requests.get(url, headers=headers, json=json_blob)
     r.raise_for_status()
@@ -3920,7 +3935,7 @@ def reset__api_key(args):
     json_blob = {"client_id": "me",}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
     print("api-key reset ")
@@ -3983,7 +3998,7 @@ def start_instance(id,args):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
 
@@ -4050,7 +4065,7 @@ def stop_instance(id,args):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
 
@@ -4476,7 +4491,7 @@ def search__offers(args):
 
         if (args.explain):
             print("request json: ")
-            print(json_blob)
+            print(redact_preview_data(json_blob))
 
         r = http_put(args, url, headers=headers, json=json_blob)
         etime = time.time()
@@ -4485,7 +4500,7 @@ def search__offers(args):
     else:
         if (args.explain):
             print("request json: ")
-            print(json_blob)
+            print(redact_preview_data(json_blob))
         #url = apiurl(args, "/bundles", {"q": query})
         #r = requests.get(url, headers=headers)
         url = apiurl(args, "/bundles/")
@@ -4714,7 +4729,7 @@ def search__volumes(args: argparse.Namespace):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     url = apiurl(args, "/volumes/search/")
     r = http_post(args, url, headers=headers, json=json_blob)
 
@@ -4811,7 +4826,7 @@ def search__network_volumes(args: argparse.Namespace):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     url = apiurl(args, "/network_volumes/search/")
     r = http_post(args, url, headers=headers, json=json_blob)
 
@@ -5099,7 +5114,7 @@ def show__workergroups(args):
     json_blob = {"client_id": "me", "api_key": args.api_key}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_get(args, url, headers=headers,json=json_blob)
     r.raise_for_status()
     #print("workergroup list ".format(r.json()))
@@ -5128,7 +5143,7 @@ def show__endpoints(args):
     json_blob = {"client_id": "me", "api_key": args.api_key}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_get(args, url, headers=headers,json=json_blob)
     r.raise_for_status()
     #print("workergroup list ".format(r.json()))
@@ -5417,7 +5432,7 @@ def show__invoices(args):
 
         if (args.explain):
             print("request json: ")
-            print(req_json)
+            print(redact_preview_data(req_json))
         
         result = http_post(args, url, headers=headers,json=req_json)
         result.raise_for_status()
@@ -6647,7 +6662,7 @@ def remove_machine_from_cluster(args: argparse.Namespace):
     if args.new_manager_id:
         json_blob["new_manager_id"] = args.new_manager_id
     if args.explain:
-        print("request json:", json_blob)
+        print("request json:", redact_preview_data(json_blob))
 
     req_url = apiurl(args, "/cluster/remove_machine/")
     r = http_del(args, req_url, json=json_blob)
@@ -7528,7 +7543,7 @@ def transfer__credit(args: argparse.Namespace):
     }
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
 
@@ -7570,7 +7585,7 @@ def update__workergroup(args):
     json_blob = {"client_id": "me", "autojob_id": args.id, "template_hash": args.template_hash, "template_id": args.template_id, "search_params": query, "launch_args": args.launch_args, "gpu_ram": args.gpu_ram, "endpoint_name": args.endpoint_name, "endpoint_id": args.endpoint_id}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
     if 'application/json' in r.headers.get('Content-Type', ''):
@@ -7610,7 +7625,7 @@ def update__endpoint(args):
     json_blob = {"client_id": "me", "endptjob_id": args.id, "min_load": args.min_load, "min_cold_load":args.min_cold_load,"target_util": args.target_util, "cold_mult": args.cold_mult, "cold_workers": args.cold_workers, "max_workers" : args.max_workers, "endpoint_name": args.endpoint_name, "max_queue_time": args.max_queue_time, "target_queue_time": args.target_queue_time, "inactivity_timeout": args.inactivity_timeout, "endpoint_state": args.endpoint_state, "autoscaler_instance":args.auto_instance}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
     if 'application/json' in r.headers.get('Content-Type', ''):
@@ -7648,8 +7663,8 @@ def update__workers(args):
     if args.cancel:
         json_blob["cancel_update"] = True
     if args.explain:
-        print(f"{url} with request json: ")
-        print(json_blob)
+        print(f"{redact_preview_url(url)} with request json: ")
+        print(redact_preview_data(json_blob))
     r = http_post(args, url, headers=headers, json=json_blob)
     if r.status_code != 200:
         try:
@@ -7731,7 +7746,7 @@ def update__instance(args):
 
     if args.explain:
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     
     r = http_put(args, url, headers=headers, json=json_blob)
 
@@ -7838,7 +7853,7 @@ def update__template(args):
     json_blob = template
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
 
     r = http_put(args, url, headers=headers, json=json_blob)
     r.raise_for_status()
@@ -8079,7 +8094,7 @@ def add__network_disk(args):
     url = apiurl(args, "/network_disk/")
     if args.explain:
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_post(args, url, headers=headers, json=json_blob)
     r.raise_for_status()
  
@@ -8114,7 +8129,7 @@ def cancel__maint(args):
     json_blob = {"client_id": "me", "machine_id": args.id}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
     print(r.text)
@@ -8173,7 +8188,7 @@ def defrag__machines(args):
     json_blob = {"machine_ids": args.IDs}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = requests.put(url, headers=headers,json=json_blob)
     r.raise_for_status()
     if 'application/json' in r.headers.get('Content-Type', ''):
@@ -8228,7 +8243,7 @@ def list_machine(args, id):
     }
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, req_url, headers=headers, json=json_blob)
 
     if (r.status_code == 200):
@@ -8345,7 +8360,7 @@ def list__network_volume(args):
 
     if args.explain:
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
 
     r = http_post(args, url, headers=headers, json=json_blob)
     r.raise_for_status()
@@ -8382,7 +8397,7 @@ def list__volume(args):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_post(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
     if args.raw:
@@ -8417,7 +8432,7 @@ def list__volumes(args):
 
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_post(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
     if args.raw:
@@ -8858,7 +8873,7 @@ def set__defjob(args):
     json_blob = {'machine': args.id, 'price_gpu': args.price_gpu, 'price_inetu': args.price_inetu, 'price_inetd': args.price_inetd, 'image': args.image, 'args': args.args}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, req_url, headers=headers, json=json_blob)
     if (r.status_code == 200):
         rj = r.json();
@@ -8967,7 +8982,7 @@ def set__min_bid(args):
     json_blob = {"client_id": "me", "price": args.price,}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
     print("Per gpu min bid price changed")
@@ -9005,7 +9020,7 @@ def schedule__maint(args):
     json_blob = {"client_id": "me", "sdate": string_to_unix_epoch(args.sdate), "duration": args.duration, "maintenance_category": args.maintenance_category}
     if (args.explain):
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
     r = http_put(args, url,  headers=headers,json=json_blob)
     r.raise_for_status()
     print(f"Maintenance window scheduled for {dt} success".format(r.json()))
@@ -9165,7 +9180,7 @@ def unlist__network_volume(args):
 
     if args.explain:
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
 
     r = http_post(args, url, headers=headers, json=json_blob)
     r.raise_for_status()
@@ -9189,7 +9204,7 @@ def unlist__volume(args):
     url = apiurl(args, "/volumes/unlist")
 
     if args.explain:
-        print("request json:", json_blob)
+        print("request json:", redact_preview_data(json_blob))
 
     r = http_post(args, url, headers, json_blob)
     r.raise_for_status()
@@ -9837,7 +9852,7 @@ def main():
     parser.add_argument("--explain", action="store_true", help="Output verbose explanation of mapping of CLI calls to HTTPS API endpoints")
     parser.add_argument("--raw", action="store_true", help="Output machine-readable json")
     parser.add_argument("--full", action="store_true", help="Print full results instead of paging with `less` for commands that support it")
-    parser.add_argument("--curl", action="store_true", help="Show a curl equivalency to the call")
+    parser.add_argument("--curl", action="store_true", help="Show a curl preview with credentials redacted")
     parser.add_argument("--api-key", help="API Key to use. defaults to using the one stored in {}".format(APIKEY_FILE), type=str, required=False, default=os.getenv("VAST_API_KEY", api_key_guard))
     parser.add_argument("--version", help="Show CLI version", action="version", version=VERSION)
     parser.add_argument("--no-color", action="store_true", help="Disable colored output for commands that support it (Note: the 'rich' python module is required for colored output)")

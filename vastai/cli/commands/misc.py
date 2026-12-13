@@ -12,6 +12,7 @@ import argparse
 import os
 import requests as req_lib
 
+from vastai._request_preview import redact_preview_data
 from vastai.cli.parser import argument
 from vastai.cli.display import deindent
 from vastai.cli.util import (
@@ -64,7 +65,7 @@ def execute(args):
     json_blob = {"command": args.COMMAND}
     if args.explain:
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
 
     client = get_client(args)
     rj = instances_api.execute(client, id=args.id, command=args.COMMAND)
@@ -113,7 +114,7 @@ def logs(args):
             json_blob['tail'] = args.tail
         if args.daemon_logs:
             json_blob['daemon_logs'] = 'true'
-        print(json_blob)
+        print(redact_preview_data(json_blob))
 
     client = get_client(args)
     rj = instances_api.logs(client, instance_id=args.INSTANCE_ID, tail=args.tail,
@@ -139,7 +140,7 @@ def reports(args):
     """Get the user reports for a given machine."""
     if args.explain:
         print("request json: ")
-        print({"machine_id": args.id})
+        print(redact_preview_data({"machine_id": args.id}))
 
     client = get_client(args)
     result = machines_api.reports(client, id=args.id)
@@ -267,11 +268,11 @@ def take__snapshot(args):
 
     if args.explain:
         print("Request JSON:")
-        print(json.dumps({
+        print(json.dumps(redact_preview_data({
             "id": instance_id, "container_registry": container_registry,
             "personal_repo": repo, "docker_login_user": user,
             "docker_login_pass": password, "pause": pause_flag,
-        }, indent=2))
+        }), indent=2))
 
     client = get_client(args)
     data = instances_api.take_snapshot(

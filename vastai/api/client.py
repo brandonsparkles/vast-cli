@@ -10,6 +10,7 @@ import requests
 from urllib.parse import quote_plus, urlsplit
 from typing import Dict, Optional
 
+from vastai._request_preview import REDACTED, redact_preview_data, redact_preview_url
 from vastai.utils import VERSION
 
 # Emoji support
@@ -42,18 +43,21 @@ _DEFAULT_TIMEOUT_SECONDS = 120
 
 
 def as_curl_command(prep) -> str:
-    """Render a prepared request as a runnable, one-flag-per-line curl command."""
+    """Render a one-flag-per-line curl preview with credential placeholders."""
     parts = ["curl"]
     if prep.method != "GET" or prep.body:
         parts.append(f"-X {prep.method}")
     auth = prep.headers.get("Authorization")
     if auth:
-        parts.append("-H " + shlex.quote(f"Authorization: {auth}"))
+        parts.append("-H " + shlex.quote(f"Authorization: Bearer {REDACTED}"))
     if prep.body:
-        body = prep.body.decode() if isinstance(prep.body, bytes) else prep.body
+        try:
+            body = redact_preview_data(json.loads(prep.body))
+        except (TypeError, ValueError, RecursionError):
+            body = REDACTED
         parts.append("-H " + shlex.quote("Content-Type: application/json"))
-        parts.append("-d " + shlex.quote(body))
-    parts.append(shlex.quote(prep.url))
+        parts.append("-d " + shlex.quote(json.dumps(body)))
+    parts.append(shlex.quote(redact_preview_url(prep.url)))
     return " \\\n  ".join(parts)
 
 
@@ -151,10 +155,10 @@ class VastClient:
 
         if self.explain:
             print("query args:")
-            print(query_args)
+            print(redact_preview_data(query_args))
             print("")
-            print(f"base: {self.server_url + subpath + '?'} + query: ")
-            print(result)
+            print(f"base: {redact_preview_url(self.server_url + subpath + '?')} + query: ")
+            print(redact_preview_url(result))
             print("")
         return result
 
@@ -186,9 +190,9 @@ class VastClient:
             prep = session.prepare_request(req)
             if self.explain:
                 print(f"\n{INFO}  Prepared Request:")
-                print(f"{prep.method} {prep.url}")
-                print(f"Headers: {json.dumps(headers, indent=1)}")
-                print(f"Body: {json.dumps(json_data, indent=1)}" + "\n" + "_" * 100 + "\n")
+                print(f"{prep.method} {redact_preview_url(prep.url)}")
+                print(f"Headers: {json.dumps(redact_preview_data(dict(headers)), indent=1)}")
+                print(f"Body: {json.dumps(redact_preview_data(json_data), indent=1)}" + "\n" + "_" * 100 + "\n")
 
             if self.curl:
                 print("\n" + as_curl_command(prep) + "\n")

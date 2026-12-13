@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import shlex
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -14,7 +15,10 @@ import pytest
 @pytest.fixture(scope="module")
 def legacy_vast(tmp_path_factory):
     """Load vast.py without touching the user's real configuration paths."""
-    temp_home = tmp_path_factory.mktemp("legacy-vast-home")
+    return load_legacy_vast(tmp_path_factory.mktemp("legacy-vast-home"))
+
+
+def load_legacy_vast(temp_home):
     module_path = Path(__file__).parents[1] / "vast.py"
     original_expanduser = os.path.expanduser
     cache_dir = temp_home / ".cache" / "vastai"
@@ -151,3 +155,65 @@ def test_explain_never_prints_the_bearer_credential(legacy_vast, capsys, curl):
     output = capsys.readouterr().out
     assert "synthetic-secret-key" not in output
     assert '"Authorization": "<redacted>"' in output
+
+
+@pytest.mark.parametrize("explain,curl", [(True, False), (False, True), (True, True)])
+def test_diagnostics_redact_nested_body_and_url(legacy_vast, capsys, explain, curl):
+    args = SimpleNamespace(api_key="fake-header-value", retry=1, explain=explain, curl=curl,
+                           url="https://example.test")
+    legacy_vast.ARGS = args
+    url = legacy_vast.apiurl(args, "/instances", {"api_key": "fake-query-value", "owner": "me"})
+    body = {
+        "label": "demo instance",
+        "configuration": [{"API-Key": "fake-nested-value", "enabled": True}],
+        "env": {"CUSTOM": "fake-env-value"},
+        "image_login": "-u test-user -p fake-registry-value",
+    }
+    ok = SimpleNamespace(status_code=200)
+
+    with patch.object(legacy_vast.requests.Session, "send", return_value=ok) as send:
+        if curl:
+            with pytest.raises(SystemExit) as stopped:
+                legacy_vast.http_request("PUT", args, url, json_data=body)
+            assert stopped.value.code == 0
+            send.assert_not_called()
+        else:
+            assert legacy_vast.http_request("PUT", args, url, json_data=body) is ok
+            request = send.call_args.args[0]
+            assert request.headers["Authorization"] == "Bearer fake-header-value"
+            assert request.url == url
+            assert json.loads(request.body) == body
+
+    output = capsys.readouterr().out
+    assert "fake-" not in output
+    assert "demo instance" in output
+    assert "owner=me" in output
+    assert "<redacted>" in output
+
+
+def test_subaccount_explain_redacts_password_before_request(legacy_vast, capsys):
+    args = SimpleNamespace(email="demo@example.test", username="demo", password="fake-password-value",
+                           type="host", explain=True)
+    with patch.object(legacy_vast.requests.Session, "send") as send:
+        legacy_vast.create__subaccount(args)
+    send.assert_not_called()
+    output = capsys.readouterr().out
+    assert "fake-password-value" not in output
+    assert "'password': '<redacted>'" in output
+    assert "demo@example.test" in output
+
+
+def test_standalone_preview_hides_values_without_package_helper(tmp_path, monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "vastai._request_preview", None)
+    legacy_vast = load_legacy_vast(tmp_path)
+    args = SimpleNamespace(api_key="fake-header-value", retry=1, explain=True, curl=True)
+    legacy_vast.ARGS = args
+    url = "https://test:fake-userinfo@example.test/instances?anything=fake-query-value"
+
+    with patch.object(legacy_vast.requests.Session, "send") as send, pytest.raises(SystemExit):
+        legacy_vast.http_request("PUT", args, url, json_data={"unrecognized": {"key": "fake-body-value"}})
+    send.assert_not_called()
+    output = capsys.readouterr().out
+    assert "fake-" not in output
+    assert "https://example.test/instances" in output
+    assert '"unrecognized": "<redacted>"' in output

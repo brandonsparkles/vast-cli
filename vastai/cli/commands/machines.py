@@ -11,6 +11,7 @@ from contextlib import redirect_stdout, redirect_stderr
 import requests
 import urllib3
 
+from vastai._request_preview import redact_preview_data
 from vastai.cli.parser import argument
 from vastai.cli.display import (
     display_table, machine_fields, maintenance_fields,
@@ -196,7 +197,7 @@ def list_machine_impl(args, id):
     }
     if args.explain:
         print("request json: ")
-        print(json_blob)
+        print(redact_preview_data(json_blob))
 
     rj = machines_api.list_machine(
         client, id=id, price_gpu=args.price_gpu, price_disk=args.price_disk,
@@ -371,7 +372,7 @@ def defrag__machines(args):
     """Defragment machines to make more multi-gpu offers available."""
     if args.explain:
         print("request json: ")
-        print({"machine_ids": args.IDs})
+        print(redact_preview_data({"machine_ids": args.IDs}))
 
     client = get_client(args)
     try:
@@ -398,7 +399,7 @@ def set__min_bid(args):
     """Set the minimum bid/rental price for a machine."""
     if args.explain:
         print("request json: ")
-        print({"client_id": "me", "price": args.price})
+        print(redact_preview_data({"client_id": "me", "price": args.price}))
 
     client = get_client(args)
     machines_api.set_min_bid(client, id=args.id, price=args.price)
@@ -426,8 +427,10 @@ def set__defjob(args):
     """Create default jobs for a machine."""
     if args.explain:
         print("request json: ")
-        print({'machine': args.id, 'price_gpu': args.price_gpu, 'price_inetu': args.price_inetu,
-               'price_inetd': args.price_inetd, 'image': args.image, 'args': args.args})
+        print(redact_preview_data({
+            'machine': args.id, 'price_gpu': args.price_gpu, 'price_inetu': args.price_inetu,
+            'price_inetd': args.price_inetd, 'image': args.image, 'args': args.args,
+        }))
 
     client = get_client(args)
     rj = machines_api.set_defjob(client, id=args.id, price_gpu=args.price_gpu,
@@ -492,8 +495,10 @@ def schedule__maint(args):
 
     if args.explain:
         print("request json: ")
-        print({"client_id": "me", "sdate": args.sdate, "duration": args.duration,
-               "maintenance_category": args.maintenance_category})
+        print(redact_preview_data({
+            "client_id": "me", "sdate": args.sdate, "duration": args.duration,
+            "maintenance_category": args.maintenance_category,
+        }))
 
     client = get_client(args)
     machines_api.schedule_maint(client, id=args.id, sdate=string_to_unix_epoch(args.sdate),
@@ -519,7 +524,7 @@ def cancel__maint(args):
 
     if args.explain:
         print("request json: ")
-        print({"client_id": "me", "machine_id": args.id})
+        print(redact_preview_data({"client_id": "me", "machine_id": args.id}))
 
     client = get_client(args)
     machines_api.cancel_maint(client, id=args.id)
@@ -549,7 +554,10 @@ def add__network_disk(args):
     """Add network disk to a physical cluster."""
     if args.explain:
         print("request json: ")
-        print({"machines": [int(id) for id in args.machines], "mount_point": args.mount_point, "disk_id": args.disk_id})
+        print(redact_preview_data({
+            "machines": [int(id) for id in args.machines],
+            "mount_point": args.mount_point, "disk_id": args.disk_id,
+        }))
 
     client = get_client(args)
     result = storage_api.add_network_disk(client, machines=args.machines, mount_point=args.mount_point,

@@ -416,7 +416,7 @@ class TestAuthAcrossRedirects:
 
 
 class TestCurlRendering:
-    """--curl must print a command that actually runs."""
+    """--curl produces a shell-quoted command with credential placeholders."""
 
     def _prep(self, url, method="GET", json_data=None):
         req = requests.Request(
@@ -425,9 +425,10 @@ class TestCurlRendering:
         )
         return requests.Session().prepare_request(req)
 
-    def test_keeps_the_authorization_header(self):
+    def test_replaces_the_authorization_value(self):
         out = as_curl_command(self._prep("https://console.vast.ai/api/v0/instances/"))
-        assert "-H 'Authorization: Bearer mykey123'" in out
+        assert "-H 'Authorization: Bearer <redacted>'" in out
+        assert "mykey123" not in out
 
     def test_drops_the_noise_headers(self):
         out = as_curl_command(self._prep("https://console.vast.ai/api/v0/instances/"))
@@ -463,13 +464,53 @@ class TestCurlRendering:
         )
         assert "-X PUT" in out
         assert '"label": "x"' in out
-        assert "-H 'Authorization: Bearer mykey123'" in out
 
     def test_one_flag_per_line(self):
         out = as_curl_command(
             self._prep("https://console.vast.ai/api/v0/instances/", "PUT", {"label": "x"})
         )
         assert all(line.endswith("\\") for line in out.splitlines()[:-1])
+
+    def test_hides_url_userinfo_and_non_json_body(self):
+        req = requests.Request("PUT", "https://test:fake-userinfo@example.test/", data="fake-raw-body")
+        out = as_curl_command(requests.Session().prepare_request(req))
+        assert "fake-" not in out
+        assert "https://example.test/" in out
+
+
+@pytest.mark.parametrize("explain,curl", [(True, False), (False, True), (True, True)])
+def test_diagnostics_redact_query_headers_and_body(capsys, explain, curl):
+    client = VastClient(api_key="fake-header-value", server_url="https://example.test",
+                        retry=1, explain=explain, curl=curl)
+    query = {"access_token": "fake-query-value", "q": '{"refreshToken":"fake-nested-query","id":7}'}
+    body = {
+        "label": "demo instance",
+        "configuration": [{"API-Key": "fake-nested-value", "enabled": True}],
+        "env": {"CUSTOM": "fake-env-value"},
+        "onstart": "export CUSTOM=fake-script-value",
+        "value": "fake-env-var-value",
+    }
+    ok = SimpleNamespace(status_code=200)
+
+    with patch.object(VastSession, "send", return_value=ok) as send:
+        if curl:
+            with pytest.raises(SystemExit) as stopped:
+                client.put("/instances/", query_args=query, json_data=body)
+            assert stopped.value.code == 0
+            send.assert_not_called()
+        else:
+            assert client.put("/instances/", query_args=query, json_data=body) is ok
+            request = send.call_args.args[0]
+            assert request.headers["Authorization"] == "Bearer fake-header-value"
+            assert "access_token=fake-query-value" in request.url
+            assert "fake-nested-query" in request.url
+            assert json.loads(request.body) == body
+
+    output = capsys.readouterr().out
+    assert "fake-" not in output
+    assert "demo instance" in output
+    assert '"enabled": true' in output
+    assert "<redacted>" in output
 
 
 @pytest.mark.asyncio

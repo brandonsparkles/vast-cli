@@ -15,6 +15,17 @@ class TestShowEndpoints:
         call_args = patch_get_client.get.call_args
         assert "/endptjobs/" in call_args[0][0]
 
+    def test_show_endpoints_explain_redacts_command_preview(self, parse_argv, patch_get_client, mock_response, capsys):
+        patch_get_client.get.return_value = mock_response(200, {"success": True, "results": []})
+        args = parse_argv(["show", "endpoints", "--explain", "--api-key", "fake-endpoint-key"])
+
+        args.func(args)
+
+        output = capsys.readouterr().out
+        assert "fake-endpoint-key" not in output
+        assert "'api_key': '<redacted>'" in output
+        assert "'client_id': 'me'" in output
+
 
 class TestCreateEndpoint:
     def test_create_endpoint(self, parse_argv, patch_get_client, mock_response, capsys):
