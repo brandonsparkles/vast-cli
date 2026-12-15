@@ -448,7 +448,8 @@ def http_request(verb, args, req_url, headers: dict[str, str] | None = None, jso
             print(shlex.join(command))
             sys.exit(0)
         else:
-            r = session.send(prep)
+            settings = session.merge_environment_settings(prep.url, {}, None, None, None)
+            r = session.send(prep, **settings)
 
         delay = retry_delay(r, t) if r.status_code == 429 else None
         if delay is None or i == args.retry - 1:
@@ -9860,6 +9861,13 @@ except:
   pass
 
 
+def positive_retry_count(value):
+    count = int(value)
+    if count < 1:
+        raise argparse.ArgumentTypeError("Retry limit must be positive")
+    return count
+
+
 def main():
     global ARGS
     if not os.environ.get("_ARGCOMPLETE") and "--raw" not in sys.argv:
@@ -9869,7 +9877,7 @@ def main():
             file=sys.stderr,
         )
     parser.add_argument("--url", help="Server REST API URL", default=server_url_default)
-    parser.add_argument("--retry", help="Retry limit", default=3)
+    parser.add_argument("--retry", help="Retry limit", type=positive_retry_count, default=3)
     parser.add_argument("--explain", action="store_true", help="Output verbose explanation of mapping of CLI calls to HTTPS API endpoints")
     parser.add_argument("--raw", action="store_true", help="Output machine-readable json")
     parser.add_argument("--full", action="store_true", help="Print full results instead of paging with `less` for commands that support it")

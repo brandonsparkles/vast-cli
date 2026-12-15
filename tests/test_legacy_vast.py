@@ -268,3 +268,32 @@ def test_legacy_commands_honour_curl_preview(legacy_vast, tmp_path, capsys, comm
     output = capsys.readouterr().out.strip()
     assert shlex.split(output)[:3] == ["curl", "-X", method]
     assert "preview-secret" not in output
+
+
+@pytest.mark.parametrize("retry, exit_code", [("2", 0), ("0", 2), ("-1", 2), ("invalid", 2)])
+def test_retry_option_on_command_preview(tmp_path, monkeypatch, capsys, retry, exit_code):
+    cli = load_legacy_vast(tmp_path)
+    monkeypatch.setattr(sys, "argv", [
+        "vast.py", "reports", "42", "--raw", "--curl", "--retry", retry,
+        "--url", "https://example.test", "--api-key", "synthetic",
+    ])
+    with patch.object(cli.requests.Session, "send") as send, pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == exit_code
+    send.assert_not_called()
+    output = capsys.readouterr()
+    if exit_code == 0:
+        assert "curl -X GET" in output.out
+    else:
+        assert "--retry" in output.err
+
+
+@pytest.mark.parametrize("variable", ["REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"])
+def test_request_honors_custom_ca_bundle(legacy_vast, monkeypatch, variable):
+    monkeypatch.delenv("REQUESTS_CA_BUNDLE", raising=False)
+    monkeypatch.setenv(variable, "/synthetic/ca.pem")
+    args = SimpleNamespace(api_key="synthetic", retry=1, explain=False, curl=False)
+    legacy_vast.ARGS = args
+    with patch.object(legacy_vast.requests.Session, "send", return_value=SimpleNamespace(status_code=200)) as send:
+        legacy_vast.http_get(args, "https://example.test")
+    assert send.call_args.kwargs["verify"] == "/synthetic/ca.pem"
