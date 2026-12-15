@@ -95,27 +95,24 @@ GPU_TYPES_CACHE_FILE = os.path.join(DIRS['temp'], "gpu_types_cache.json")
 CACHE_DURATION = timedelta(hours=24)
 
 
-def _get_gpu_names() -> Optional[List[str]]:
-    """Returns a set of GPU names available on Vast.ai, with results cached for 24 hours."""
-
-    def is_cache_valid() -> bool:
-        """Checks if the cache file exists and is less than 24 hours old."""
-        if not os.path.exists(CACHE_FILE):
-            return False
+def _get_gpu_names(*, cache_only: bool = False) -> list[str] | None:
+    """Use fresh cached names for help and completion without contacting Vast."""
+    gpu_names = None
+    try:
         cache_age = datetime.now() - datetime.fromtimestamp(os.path.getmtime(CACHE_FILE))
-        return cache_age < CACHE_DURATION
-
-    if is_cache_valid():
-        try:
+        if cache_age < CACHE_DURATION:
             with open(CACHE_FILE, "r") as file:
                 gpu_names = json.load(file)
-        except (OSError, json.JSONDecodeError):
-            gpu_names = None
-    else:
+    except (OSError, ValueError):
+        pass
+
+    if gpu_names is None:
+        if cache_only:
+            return None
         endpoint = "/api/v0/gpu_names/unique/"
         url = f"{server_url_default}{endpoint}"
         try:
-            r = requests.get(url, headers={})
+            r = requests.get(url, headers={}, timeout=10)
             r.raise_for_status()
             gpu_names = r.json()
         except (requests.exceptions.RequestException, ValueError):
@@ -126,12 +123,12 @@ def _get_gpu_names() -> Optional[List[str]]:
         except OSError:
             pass
 
-    try:
-        return [
-            name.replace(" ", "_").replace("-", "_") for name in gpu_names['gpu_names']
-        ]
-    except (TypeError, KeyError):
+    if not isinstance(gpu_names, dict):
         return None
+    names = gpu_names.get("gpu_names")
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        return None
+    return [name.replace(" ", "_").replace("-", "_") for name in names]
 
 
 def _get_gpu_types() -> Optional[List[dict]]:

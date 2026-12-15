@@ -546,8 +546,21 @@ def change__bid(args):
 # launch instance
 # ---------------------------------------------------------------------------
 
+def _validate_launch_gpu(value: str) -> None:
+    """Fetch a missing catalog only at dispatch, never during help or completion."""
+    launch = parser.subparsers_.choices["launch instance"]
+    option = launch._option_string_actions["--gpu-name"]
+    if option.choices is None:
+        option.choices = _get_gpu_names()
+    if option.choices is not None and value not in option.choices:
+        launch.error(f"invalid GPU name: {value!r}")
+
+
 @parser.command(
-    argument("-g", "--gpu-name", type=str, required=True, choices=_get_gpu_names(), help="Name of the GPU model, replace spaces with underscores"),
+    argument(
+        "-g", "--gpu-name", type=str, required=True, choices=_get_gpu_names(cache_only=True),
+        help="Name of the GPU model, replace spaces with underscores",
+    ),
     argument("-n", "--num-gpus", type=str, required=True, choices=["1", "2", "4", "8", "12", "14"], help="Number of GPUs required"),
     argument("-r", "--region", type=str, help="Geographical location of the instance"),
     argument("-i", "--image", required=True, help="Name of the image to use for instance"),
@@ -606,6 +619,7 @@ def change__bid(args):
 )
 def launch__instance(args):
     """Launch the top instance from search offers."""
+    _validate_launch_gpu(args.gpu_name)
     if args.onstart:
         with open(args.onstart, "r") as reader:
             args.onstart_cmd = reader.read()

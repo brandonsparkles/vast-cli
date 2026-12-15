@@ -3521,32 +3521,34 @@ def fetch_url_content(url):
     return response.text
 
 
-def _get_gpu_names() -> List[str]:
-    """Returns a set of GPU names available on Vast.ai, with results cached for 24 hours."""
-    
-    def is_cache_valid() -> bool:
-        """Checks if the cache file exists and is less than 24 hours old."""
-        if not os.path.exists(CACHE_FILE):
-            return False
+def _get_gpu_names(*, cache_only: bool = False) -> list[str] | None:
+    """Use fresh cached names for help and completion without contacting Vast."""
+    gpu_names = None
+    try:
         cache_age = datetime.now() - datetime.fromtimestamp(os.path.getmtime(CACHE_FILE))
-        return cache_age < CACHE_DURATION
-    
-    if is_cache_valid():
-        with open(CACHE_FILE, "r") as file:
-            gpu_names = json.load(file)
-    else:
+        if cache_age < CACHE_DURATION:
+            with open(CACHE_FILE, "r") as file:
+                gpu_names = json.load(file)
+    except (OSError, ValueError):
+        pass
+
+    if gpu_names is None:
+        if cache_only:
+            return None
         endpoint = "/api/v0/gpu_names/unique/"
         url = f"{server_url_default}{endpoint}"
-        r = requests.get(url, headers={})
+        r = requests.get(url, headers={}, timeout=10)
         r.raise_for_status()  # Will raise an exception for HTTP errors
         gpu_names = r.json()
         with open(CACHE_FILE, "w") as file:
             json.dump(gpu_names, file)
 
-    formatted_gpu_names = [
-        name.replace(" ", "_").replace("-", "_") for name in gpu_names['gpu_names']
-    ]
-    return formatted_gpu_names
+    if not isinstance(gpu_names, dict):
+        return None
+    names = gpu_names.get("gpu_names")
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        return None
+    return [name.replace(" ", "_").replace("-", "_") for name in names]
 
 
 REGIONS = {
@@ -3573,8 +3575,26 @@ def _parse_region(region):
         return REGIONS[region]
     return region
 
+def _validate_launch_gpu(value: str) -> None:
+    """Fetch a missing catalog only at dispatch, never during help or completion."""
+    launch = parser.subparsers_.choices["launch instance"]
+    option = launch._option_string_actions["--gpu-name"]
+    if option.choices is None:
+        try:
+            option.choices = _get_gpu_names()
+        except (requests.exceptions.RequestException, OSError, ValueError):
+            launch.error("could not load GPU names")
+        if option.choices is None:
+            launch.error("could not load GPU names")
+    if option.choices is not None and value not in option.choices:
+        launch.error(f"invalid GPU name: {value!r}")
+
+
 @parser.command(
-    argument("-g", "--gpu-name", type=str, required=True, choices=_get_gpu_names(), help="Name of the GPU model, replace spaces with underscores"),
+    argument(
+        "-g", "--gpu-name", type=str, required=True, choices=_get_gpu_names(cache_only=True),
+        help="Name of the GPU model, replace spaces with underscores",
+    ),
     argument("-n", "--num-gpus", type=str, required=True, choices=["1", "2", "4", "8", "12", "14"], help="Number of GPUs required"),
     argument("-r", "--region", type=str, help="Geographical location of the instance"),
     argument("-i", "--image", required=True, help="Name of the image to use for instance"),
@@ -3636,6 +3656,7 @@ def launch__instance(args):
 
     :param argparse.Namespace args: Namespace with many fields relevant to the endpoint.
     """
+    _validate_launch_gpu(args.gpu_name)
     args_query = f"num_gpus={args.num_gpus} gpu_name={args.gpu_name}"
 
     if args.region:

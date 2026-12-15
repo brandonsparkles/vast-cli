@@ -21,12 +21,6 @@ def legacy_vast(tmp_path_factory):
 def load_legacy_vast(temp_home):
     module_path = Path(__file__).parents[1] / "vast.py"
     original_expanduser = os.path.expanduser
-    cache_dir = temp_home / ".cache" / "vastai"
-    cache_dir.mkdir(parents=True)
-    (cache_dir / "gpu_names_cache.json").write_text(
-        json.dumps({"gpu_names": ["Test GPU"]})
-    )
-
     with pytest.MonkeyPatch.context() as monkeypatch:
         monkeypatch.setenv("XDG_CONFIG_HOME", str(temp_home / ".config"))
         monkeypatch.setenv("XDG_CACHE_HOME", str(temp_home / ".cache"))
@@ -217,3 +211,21 @@ def test_standalone_preview_hides_values_without_package_helper(tmp_path, monkey
     assert "fake-" not in output
     assert "https://example.test/instances" in output
     assert '"unrecognized": "<redacted>"' in output
+
+
+def test_gpu_catalog_only_requested_for_launch(tmp_path):
+    with patch("requests.get") as lookup:
+        module = load_legacy_vast(tmp_path)
+        module.CACHE_FILE = str(tmp_path / "gpu_names_cache.json")
+        launch = module.parser.subparsers_.choices["launch instance"]
+        assert "Test_GPU" not in launch.format_help()
+        lookup.assert_not_called()
+        lookup.return_value.json.return_value = {"gpu_names": ["Test GPU"]}
+        module._validate_launch_gpu("Test_GPU")
+        lookup.assert_called_once()
+        assert lookup.call_args.kwargs["timeout"] == 10
+        with pytest.raises(SystemExit) as error:
+            module._validate_launch_gpu("Wrong_GPU")
+        assert error.value.code == 2
+        assert "Test_GPU" in launch.format_help()
+        lookup.assert_called_once()

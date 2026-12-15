@@ -415,3 +415,69 @@ class TestCreateInstancePayload:
         assert create_instance_impl(args.id, args) == 1
         assert "jupyter and args" in capsys.readouterr().err
         patch_get_client.put.assert_not_called()
+
+
+@pytest.mark.parametrize("warm", [False, True])
+def test_launch_gpu_catalog_is_lazy(tmp_path, warm):
+    import os
+    import subprocess
+    import sys
+
+    code = """
+import sys
+from pathlib import Path
+from unittest.mock import patch
+from vastai.cli import util
+warm = sys.argv[1] == "True"
+if warm:
+    Path(util.CACHE_FILE).write_text('{"gpu_names":["Test GPU"]}')
+with patch.object(util.requests, "get") as lookup:
+    lookup.return_value.json.return_value = {"gpu_names":["Test GPU"]}
+    from vastai.cli.commands.instances import parser, _validate_launch_gpu
+    from vastai.cli.repl.catalog import CommandCatalog
+    from vastai.cli.repl.completion import ReplCompleter
+    completion = ReplCompleter(CommandCatalog(parser))
+    launch = parser.subparsers_.choices["launch instance"]
+    assert bool(completion.suggestions("launch instance --gpu-name Test")) == warm
+    assert ("Test_GPU" in launch.format_help()) == warm
+    parser.parse_args(["show", "instances-v1", "--limit", "25"])
+    lookup.assert_not_called()
+    argv = ["launch", "instance", "-n", "1", "-i", "fixture", "-g"]
+    assert parser.parse_args(argv + ["Test_GPU"]).gpu_name == "Test_GPU"
+    lookup.assert_not_called()
+    try:
+        parser.parse_args(argv + ["Test_GPU", "--help"])
+    except SystemExit as exc:
+        assert exc.code == 0
+    lookup.assert_not_called()
+    launch.parse_known_args(["-g", "Test_GPU", "-i", "fixture", "-n", "1", "--partial"])
+    lookup.assert_not_called()
+    if not warm:
+        args = parser.parse_args(argv + ["Other", "-g", "Unknown_GPU"])
+        with patch("vastai.cli.commands.instances.get_client") as client:
+            try:
+                args.func(args)
+            except SystemExit as exc:
+                assert exc.code == 2
+            else:
+                raise AssertionError("unknown GPU reached launch")
+            client.assert_not_called()
+    _validate_launch_gpu("Test_GPU")
+    assert completion.suggestions("launch instance --gpu-name Test") == ["Test_GPU"]
+    assert "Test_GPU" in launch.format_help()
+    if warm:
+        lookup.assert_not_called()
+    else:
+        lookup.assert_called_once()
+        assert lookup.call_args.kwargs["timeout"] == 10
+    try:
+        _validate_launch_gpu("Unknown_GPU")
+    except SystemExit as exc:
+        assert exc.code == 2
+    else:
+        raise AssertionError("invalid GPU accepted")
+"""
+    subprocess.run(
+        [sys.executable, "-c", code, str(warm)], check=True, timeout=20,
+        env={**os.environ, "XDG_CACHE_HOME": str(tmp_path)},
+    )
