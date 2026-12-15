@@ -229,3 +229,42 @@ def test_gpu_catalog_only_requested_for_launch(tmp_path):
         assert error.value.code == 2
         assert "Test_GPU" in launch.format_help()
         lookup.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "command, method",
+    [
+        ("create__endpoint", "POST"),
+        ("reports", "GET"),
+        ("search__benchmarks", "GET"),
+        ("search__invoices", "GET"),
+        ("set__user", "PUT"),
+        ("defrag__machines", "PUT"),
+    ],
+)
+def test_legacy_commands_honour_curl_preview(legacy_vast, tmp_path, capsys, command, method):
+    profile = tmp_path / "profile.json"
+    profile.write_text(json.dumps({"email": "demo@example.test"}))
+    args = SimpleNamespace(
+        api_key="preview-secret", retry=1, explain=False, curl=True,
+        url="https://example.test",
+        min_load=0, min_cold_load=0, target_util=0, cold_mult=0, cold_workers=1,
+        max_workers=1, endpoint_name="demo", max_queue_time=0, target_queue_time=0,
+        inactivity_timeout=0, auto_instance=False,
+        id=42, query=None, IDs=[1, 2], file=str(profile),
+    )
+    legacy_vast.ARGS = args
+    with patch.object(legacy_vast.requests.Session, "send") as send, \
+         patch.object(legacy_vast.requests, "post") as direct_post, \
+         patch.object(legacy_vast.requests, "put") as direct_put, \
+         patch.object(legacy_vast.requests, "get") as direct_get, \
+         pytest.raises(SystemExit) as stopped:
+        getattr(legacy_vast, command)(args)
+    assert stopped.value.code == 0
+    send.assert_not_called()
+    direct_post.assert_not_called()
+    direct_put.assert_not_called()
+    direct_get.assert_not_called()
+    output = capsys.readouterr().out.strip()
+    assert shlex.split(output)[:3] == ["curl", "-X", method]
+    assert "preview-secret" not in output
