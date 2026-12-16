@@ -199,7 +199,10 @@ class VastClient:
                 sys.exit(0)
 
             try:
-                r = session.send(prep, timeout=effective_timeout)
+                # Apply REQUESTS_CA_BUNDLE / CURL_CA_BUNDLE and proxy settings from the environment: Session.send alone
+                # never merges them (only Session.request does), as vast.py's http_request already does.
+                settings = session.merge_environment_settings(prep.url, {}, None, None, None)
+                r = session.send(prep, timeout=effective_timeout, **settings)
             except _RETRYABLE_EXC:
                 if i == self.retry - 1:
                     raise

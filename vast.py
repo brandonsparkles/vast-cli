@@ -2062,7 +2062,7 @@ def validate_frequency_values(day_of_the_week, hour_of_the_day, frequency):
             raise_frequency_error()
 
 
-def add_scheduled_job(args, req_json, cli_command, api_endpoint, request_method, instance_id, contract_end_date):
+def add_scheduled_job(args, req_json, cli_command, api_endpoint, request_method, instance_id, contract_end_date=None):
     start_timestamp, end_timestamp = convert_dates_to_timestamps(args)
     if args.end_date is None:
         end_timestamp=contract_end_date
@@ -2087,7 +2087,8 @@ def add_scheduled_job(args, req_json, cli_command, api_endpoint, request_method,
                 "instance_id": instance_id
             }
                 # Send a POST request
-    response = requests.post(schedule_job_url, headers=headers, json=request_body)
+    # Route through http_post so --curl previews (and exits) instead of creating the job, and 429 retry applies.
+    response = http_post(args, schedule_job_url, headers=headers, json=request_body)
 
     if args.explain:
         print("request json: ")
@@ -2103,15 +2104,15 @@ def add_scheduled_job(args, req_json, cli_command, api_endpoint, request_method,
         if user_input.strip().lower() == "y":
             scheduled_job_id = response.json()["scheduled_job_id"]
             schedule_job_url = apiurl(args, f"/commands/schedule_job/{scheduled_job_id}/")
-            response = update_scheduled_job(cli_command, schedule_job_url, frequency, args.start_date, args.end_date, request_body)
+            response = update_scheduled_job(args, cli_command, schedule_job_url, frequency, args.start_date, args.end_date, request_body)
         else:
             print("Job update aborted by the user.")
     else:
             # print(r.text)
         print(f"add_scheduled_job insert: failed error: {response.status_code}. Response body: {response.text}")        
 
-def update_scheduled_job(cli_command, schedule_job_url, frequency, start_date, end_date, request_body):
-    response = requests.put(schedule_job_url, headers=headers, json=request_body)
+def update_scheduled_job(args, cli_command, schedule_job_url, frequency, start_date, end_date, request_body):
+    response = http_put(args, schedule_job_url, headers=headers, json=request_body)
 
         # Raise an exception for HTTP errors
     response.raise_for_status()
@@ -3302,16 +3303,17 @@ def execute(args):
     if (args.explain):
         print("request json: ")
         print(redact_preview_data(json_blob))
-    r = http_put(args, url,  headers=headers,json=json_blob )
-    r.raise_for_status()
-
     if (args.schedule):
+        # Schedule only: the immediate PUT below must not run (matches change__bid and cloud__copy).
         validate_frequency_values(args.day, args.hour, args.schedule)
         cli_command = "execute"
         api_endpoint = "/api/v0/instances/command/{id}/".format(id=args.id)
         json_blob["instance_id"] = args.id
         add_scheduled_job(args, json_blob, cli_command, api_endpoint, "PUT", instance_id=args.id)
         return
+
+    r = http_put(args, url,  headers=headers,json=json_blob )
+    r.raise_for_status()
 
     if (r.status_code == 200):
         rj = r.json()
@@ -3849,16 +3851,17 @@ def reboot__instance(args):
     :rtype:
     """
     url = apiurl(args, "/instances/reboot/{id}/".format(id=args.id))
-    r = http_put(args, url,  headers=headers,json={})
-    r.raise_for_status()
-
     if (args.schedule):
+        # Schedule only: the immediate reboot PUT below must not run (matches change__bid and cloud__copy).
         validate_frequency_values(args.day, args.hour, args.schedule)
         cli_command = "reboot instance"
         api_endpoint = "/api/v0/instances/reboot/{id}/".format(id=args.id)
         json_blob = {"instance_id": args.id}
         add_scheduled_job(args, json_blob, cli_command, api_endpoint, "PUT", instance_id=args.id)
         return
+
+    r = http_put(args, url,  headers=headers,json={})
+    r.raise_for_status()
 
     if (r.status_code == 200):
         rj = r.json();

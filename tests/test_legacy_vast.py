@@ -297,3 +297,50 @@ def test_request_honors_custom_ca_bundle(legacy_vast, monkeypatch, variable):
     with patch.object(legacy_vast.requests.Session, "send", return_value=SimpleNamespace(status_code=200)) as send:
         legacy_vast.http_get(args, "https://example.test")
     assert send.call_args.kwargs["verify"] == "/synthetic/ca.pem"
+
+
+def _schedule_args(**extra):
+    args = SimpleNamespace(
+        api_key="synthetic", retry=1, explain=False, curl=False, url="https://example.test",
+        id=42, price=0.5, COMMAND="ls", schedule="DAILY", day=None, hour=3,
+        start_date="2030-01-01 12:00:00 AM", end_date="2030-01-08 12:00:00 AM",
+    )
+    for key, value in extra.items():
+        setattr(args, key, value)
+    return args
+
+
+@pytest.mark.parametrize("command", ["change__bid", "execute", "reboot__instance"])
+def test_schedule_creates_job_without_running_command_now(legacy_vast, command):
+    args = _schedule_args()
+    legacy_vast.ARGS = args
+    sent = []
+
+    def fake_send(self, prepared, **kwargs):
+        sent.append((prepared.method, prepared.url))
+        return SimpleNamespace(status_code=200)
+
+    with patch.object(legacy_vast.requests.Session, "send", fake_send):
+        getattr(legacy_vast, command)(args)
+
+    assert len(sent) == 1
+    assert sent[0][0] == "POST"
+    assert sent[0][1].endswith("/commands/schedule_job/")
+
+
+@pytest.mark.parametrize("command", ["change__bid", "execute", "reboot__instance"])
+def test_schedule_honours_curl_preview(legacy_vast, command, capsys):
+    args = _schedule_args(curl=True)
+    legacy_vast.ARGS = args
+    with patch.object(legacy_vast.requests.Session, "send") as send, \
+         patch.object(legacy_vast.requests, "post") as direct_post, \
+         patch.object(legacy_vast.requests, "put") as direct_put, \
+         pytest.raises(SystemExit) as stopped:
+        getattr(legacy_vast, command)(args)
+    assert stopped.value.code == 0
+    send.assert_not_called()
+    direct_post.assert_not_called()
+    direct_put.assert_not_called()
+    output = capsys.readouterr().out.strip()
+    assert shlex.split(output)[:3] == ["curl", "-X", "POST"]
+    assert "schedule_job" in output

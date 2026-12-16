@@ -133,6 +133,7 @@ class TestRetryLogic:
     @patch("vastai.api.client.VastSession")
     def test_retries_on_429(self, mock_session_cls, mock_sleep):
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         mock_prep = MagicMock()
         mock_session.prepare_request.return_value = mock_prep
@@ -154,6 +155,7 @@ class TestRetryLogic:
     @patch("vastai.api.client.VastSession")
     def test_search_quota_429_is_not_retried(self, mock_session_cls, mock_sleep):
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         resp_429 = MagicMock()
         resp_429.status_code = 429
@@ -171,6 +173,7 @@ class TestRetryLogic:
     @patch("vastai.api.client.VastSession")
     def test_429_waits_server_retry_after(self, mock_session_cls, mock_sleep):
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         resp_429 = MagicMock(status_code=429, headers={"Retry-After": "7"})
         resp_429.json.return_value = {"error": "rate_limited"}
@@ -186,6 +189,7 @@ class TestRetryLogic:
     @patch("vastai.api.client.VastSession")
     def test_429_with_long_retry_after_is_returned(self, mock_session_cls, mock_sleep):
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         resp_429 = MagicMock(status_code=429, headers={"Retry-After": "3600"})
         resp_429.json.return_value = {"error": "rate_limited"}
@@ -201,6 +205,7 @@ class TestRetryLogic:
     @patch("vastai.api.client.VastSession")
     def test_stops_on_non_429(self, mock_session_cls, mock_sleep):
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         mock_prep = MagicMock()
         mock_session.prepare_request.return_value = mock_prep
@@ -220,6 +225,7 @@ class TestRetryLogic:
     @patch("vastai.api.client.VastSession")
     def test_exhausts_retry_count(self, mock_session_cls, mock_sleep):
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         mock_prep = MagicMock()
         mock_session.prepare_request.return_value = mock_prep
@@ -239,6 +245,7 @@ class TestRetryLogic:
     def test_retries_on_503(self, mock_session_cls, mock_sleep):
         """503 (transient upstream error) should retry the same way 429 does."""
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         mock_session.prepare_request.return_value = MagicMock()
 
@@ -256,6 +263,7 @@ class TestRetryLogic:
     @patch("vastai.api.client.VastSession")
     def test_retries_on_502_and_504(self, mock_session_cls, mock_sleep):
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         mock_session.prepare_request.return_value = MagicMock()
 
@@ -275,6 +283,7 @@ class TestRetryLogic:
     def test_retries_on_connection_error(self, mock_session_cls, mock_sleep):
         """First attempt raises ConnectionError; second succeeds."""
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         mock_session.prepare_request.return_value = MagicMock()
 
@@ -296,6 +305,7 @@ class TestRetryLogic:
     def test_timeout_exhausts_retries_raises(self, mock_session_cls, mock_sleep):
         """All attempts raise Timeout; the exception propagates (doesn't hang or return None)."""
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         mock_session.prepare_request.return_value = MagicMock()
 
@@ -311,6 +321,7 @@ class TestRetryLogic:
     def test_non_retryable_exception_propagates_immediately(self, mock_session_cls):
         """InvalidURL etc. must not be retried — retrying them burns time for no reason."""
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         mock_session.prepare_request.return_value = MagicMock()
         mock_session.send.side_effect = requests.exceptions.InvalidURL("bad url")
@@ -325,6 +336,7 @@ class TestRetryLogic:
     def test_timeout_is_passed_to_send(self, mock_session_cls):
         """The per-request timeout must actually reach session.send()."""
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         mock_session.prepare_request.return_value = MagicMock()
         mock_session.send.return_value = MagicMock(status_code=200)
@@ -338,6 +350,7 @@ class TestRetryLogic:
     @patch("vastai.api.client.VastSession")
     def test_per_call_timeout_overrides_default(self, mock_session_cls):
         mock_session = MagicMock()
+        mock_session.merge_environment_settings.return_value = {}
         mock_session_cls.return_value = mock_session
         mock_session.prepare_request.return_value = MagicMock()
         mock_session.send.return_value = MagicMock(status_code=200)
@@ -539,3 +552,17 @@ async def test_async_dns_resolves_localhost_over_ipv4():
                     assert await response.text() == "ok"
     finally:
         await resolver.close()
+
+
+@pytest.mark.parametrize("variable", ["REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"])
+def test_request_honors_custom_ca_bundle(monkeypatch, variable):
+    monkeypatch.delenv("REQUESTS_CA_BUNDLE", raising=False)
+    monkeypatch.delenv("CURL_CA_BUNDLE", raising=False)
+    monkeypatch.setenv(variable, "/synthetic/ca.pem")
+    ok = requests.Response()
+    ok.status_code = 200
+
+    with patch.object(requests.adapters.HTTPAdapter, "send", return_value=ok) as adapter_send:
+        assert VastClient(api_key=None, retry=1)._request("GET", "https://example.test", {}).status_code == 200
+
+    assert adapter_send.call_args.kwargs["verify"] == "/synthetic/ca.pem"

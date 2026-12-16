@@ -1,4 +1,5 @@
 """CLI entry point for vastai."""
+import argparse
 import sys
 import os
 import json
@@ -16,6 +17,14 @@ try:
     JSONDecodeError = json.JSONDecodeError
 except AttributeError:
     JSONDecodeError = ValueError
+
+
+def positive_retry_count(value):
+    """argparse type for ``--retry``: a request loop of zero or fewer passes sends nothing and returns None."""
+    count = int(value)
+    if count < 1:
+        raise argparse.ArgumentTypeError("Retry limit must be positive")
+    return count
 
 
 def _is_tfa_session_expired(status_code, errmsg):
@@ -146,7 +155,7 @@ def main():
 
     # Add global arguments
     parser.add_argument("--url", help="Server REST API URL", default=server_url_default)
-    parser.add_argument("--retry", help="Retry limit", type=int, default=3)
+    parser.add_argument("--retry", help="Retry limit", type=positive_retry_count, default=3)
     parser.add_argument("--explain", action="store_true", help="Output verbose explanation of mapping of CLI calls to HTTPS API endpoints")
     parser.add_argument("--raw", action="store_true", help="Output machine-readable json")
     parser.add_argument("--full", action="store_true", help="Print full results instead of paging with `less` for commands that support it")
